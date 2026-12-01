@@ -274,17 +274,9 @@ def send_auth_email(to_email: str, subject: str, code: str, purpose: str) -> tup
     # Priority 3: Zero-config HTTPS Email Delivery (FormSubmit — no password, port, or SMTP host needed)
     fs_status, fs_msg = _deliver_via_formsubmit(clean_email, subject, code, purpose)
     if fs_status == "sent":
-        try:
-            st.session_state.pop("dev_last_otp_code", None)
-            st.session_state.pop("email_activation_notice", None)
-        except Exception:
-            pass
         return True, fs_msg
     if fs_status == "activation":
-        try:
-            st.session_state["email_activation_notice"] = clean_email
-        except Exception:
-            pass
+        return False, fs_msg
 
     # Priority 4: Direct DNS MX Record Lookup delivery (Fast check if port 25 is open)
     sender = "noreply@lumen.finance"
@@ -312,17 +304,8 @@ def send_auth_email(to_email: str, subject: str, code: str, purpose: str) -> tup
             except Exception:
                 continue
 
-    # Priority 3: GitHub-Style Developer Mode & Local Sandbox Fallback
-    # (Triggered when residential ISP or local firewall blocks outbound port 25 without SMTP credentials)
-    print(f"[LUMEN AUTH] 📬 Launch code generated for {clean_email}: {code}")
-    try:
-        st.session_state["dev_last_otp_code"] = code
-        st.session_state["dev_last_otp_email"] = clean_email
-        st.session_state["dev_last_otp_purpose"] = purpose
-    except Exception:
-        pass
-
-    return True, f"Verification launch code generated for {clean_email}!"
+    # Mandatory real email delivery: never bypass with an on-screen code
+    return False, fs_msg or f"Could not deliver verification email to {clean_email}. Please check your email address and try again."
 
 
 def _deliver_via_formsubmit(
@@ -946,29 +929,8 @@ def render_auth_page() -> None:
                     unsafe_allow_html=True,
                 )
 
-                dev_code = st.session_state.get("dev_last_otp_code")
-                dev_email = st.session_state.get("dev_last_otp_email")
-                has_dev_code = bool(dev_code and dev_email == conflict_otp)
-
-                if has_dev_code:
-                    col_code_msg, col_code_btn = st.columns([3, 1.4], vertical_alignment="center")
-                    with col_code_msg:
-                        st.markdown(
-                            f"""
-                            <div style="background:rgba(56, 189, 248, 0.08);border:1px solid rgba(56, 189, 248, 0.25);border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#8B949E;">
-                              💡 <b>GitHub Sandbox Code</b>: <span style="font-family:monospace;font-weight:800;color:#38BDF8;font-size:1.05rem;letter-spacing:2px;margin-left:4px;">{dev_code}</span>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    with col_code_btn:
-                        if st.button("⚡ Autofill Code", width="stretch", key="btn_autofill_c_otp_code"):
-                            st.session_state["c_otp_autofill_val"] = dev_code
-                            st.rerun()
-
                 with st.form("conflict_otp_form", border=True):
-                    initial_val = st.session_state.pop("c_otp_autofill_val", "")
-                    c_otp_code = st.text_input("6-Digit Sign-In Code", value=initial_val, placeholder="123456", max_chars=6)
+                    c_otp_code = st.text_input("6-Digit Sign-In Code", placeholder="123456", max_chars=6)
                     c_otp_sub = st.form_submit_button("Verify & Sign In", type="primary", icon=":material/login:", width="stretch")
 
                 if c_otp_sub:
@@ -979,7 +941,6 @@ def render_auth_page() -> None:
                         if ok and u:
                             st.session_state.pop("conflict_otp_target", None)
                             st.session_state.pop("signup_conflict", None)
-                            st.session_state.pop("dev_last_otp_code", None)
                             st.toast("Signed in successfully!", icon="🎉")
                             sign_in(u)
                         else:
@@ -1014,41 +975,55 @@ def render_auth_page() -> None:
                 c_res1, c_res2 = st.columns(2)
                 with c_res1:
                     if st.button("📬 Instant Code Sign-In", type="primary", width="stretch", key="btn_conflict_instant_login", help="Send a 6-digit launch code to sign in immediately"):
-                        code = create_otp(conflict["email"], "email_login", validity_minutes=15)
-                        send_auth_email(conflict["email"], "[Lumen] Sign-in Launch Code", code, "Instant Sign-In")
-                        st.session_state["conflict_otp_target"] = conflict["email"]
-                        st.toast("Sign-in code dispatched!", icon="📬")
-                        st.rerun()
+                        with st.spinner("Sending sign-in code to your email..."):
+                            code = create_otp(conflict["email"], "email_login", validity_minutes=15)
+                            ok_s, msg_s = send_auth_email(conflict["email"], "[Lumen] Sign-in Launch Code", code, "Instant Sign-In")
+                        if ok_s:
+                            st.session_state["conflict_otp_target"] = conflict["email"]
+                            st.toast("Sign-in code sent to your inbox!", icon="📬")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_s}")
 
                 with c_res2:
-                    if st.button("🗑️ Overwrite & Register Fresh", width="stretch", key="btn_conflict_overwrite", help="Wipe stale test account and register fresh with your new password"):
+                    if st.button("🗑️ Overwrite & Register Fresh", width="stretch", key="btn_conflict_overwrite", help="Verify your email first, then replace the old account"):
                         if conflict["existing_id"] == 1:
                             st.error("The default demo account cannot be overwritten.")
                         else:
-                            delete_user_by_id(conflict["existing_id"])
-                            ok, msg, new_user = register_user(
-                                conflict["desired_username"],
-                                conflict["email"],
-                                conflict["desired_pwd"],
-                                conflict["desired_name"],
-                                conflict["desired_avatar"],
-                            )
-                            if ok and new_user:
+                            with st.spinner("Sending verification code to confirm overwrite..."):
+                                code = create_otp(conflict["email"], "signup_verify", validity_minutes=15)
+                                ok_s, msg_s = send_auth_email(
+                                    conflict["email"], "[Lumen] Confirm account overwrite", code, "Account Verification"
+                                )
+                            if ok_s:
+                                st.session_state["su_email_verified_target"] = conflict["email"]
+                                st.session_state["su_cached_data"] = {
+                                    "user": conflict["desired_username"],
+                                    "email": conflict["email"],
+                                    "name": conflict["desired_name"],
+                                    "avatar": conflict["desired_avatar"],
+                                    "pwd": conflict["desired_pwd"],
+                                    "overwrite_id": conflict["existing_id"],
+                                }
                                 st.session_state.pop("signup_conflict", None)
-                                st.toast(f"Account refreshed! Welcome, {new_user['full_name']}!", icon="🎉")
-                                sign_in(new_user)
+                                st.toast("Verification code sent to your inbox!", icon="📧")
+                                st.rerun()
                             else:
-                                st.error(msg)
+                                st.warning(f"📬 {msg_s}")
 
                 c_res3, c_res4 = st.columns(2)
                 with c_res3:
                     if st.button("🔑 Reset Password", width="stretch", key="btn_conflict_reset"):
-                        code = create_otp(conflict["email"], "password_reset", validity_minutes=15)
-                        send_auth_email(conflict["email"], "[Lumen] Password Reset Code", code, "Password Reset")
-                        st.session_state["fp_target_email"] = conflict["email"]
-                        st.session_state.pop("signup_conflict", None)
-                        st.toast("Password reset code sent! Switch to the 'Forgot Password' tab to enter code.", icon="🔑")
-                        st.rerun()
+                        with st.spinner("Sending password reset code..."):
+                            code = create_otp(conflict["email"], "password_reset", validity_minutes=15)
+                            ok_s, msg_s = send_auth_email(conflict["email"], "[Lumen] Password Reset Code", code, "Password Reset")
+                        if ok_s:
+                            st.session_state["fp_target_email"] = conflict["email"]
+                            st.session_state.pop("signup_conflict", None)
+                            st.toast("Password reset code sent! Switch to the 'Forgot Password' tab to enter code.", icon="🔑")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_s}")
 
                 with c_res4:
                     if st.button("✏️ Change Email / Details", width="stretch", key="btn_conflict_cancel"):
@@ -1152,34 +1127,12 @@ def render_auth_page() -> None:
                     unsafe_allow_html=True,
                 )
 
-                dev_code = st.session_state.get("dev_last_otp_code")
-                dev_email = st.session_state.get("dev_last_otp_email")
-                has_dev_code = bool(dev_code and dev_email == verified_target)
-
-                if has_dev_code:
-                    col_code_msg, col_code_btn = st.columns([3, 1.4], vertical_alignment="center")
-                    with col_code_msg:
-                        st.markdown(
-                            f"""
-                            <div style="background:rgba(56, 189, 248, 0.08);border:1px solid rgba(56, 189, 248, 0.25);border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#8B949E;">
-                              💡 <b>GitHub Sandbox Code</b>: <span style="font-family:monospace;font-weight:800;color:#38BDF8;font-size:1.05rem;letter-spacing:2px;margin-left:4px;">{dev_code}</span>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    with col_code_btn:
-                        if st.button("⚡ Autofill Code", width="stretch", key="btn_autofill_su_code"):
-                            st.session_state["su_code_autofill_val"] = dev_code
-                            st.rerun()
-
                 with st.form("signup_confirm_form", border=True):
-                    initial_val = st.session_state.pop("su_code_autofill_val", "")
                     su_code_input = st.text_input(
                         "6-Digit Launch Code",
-                        value=initial_val,
                         placeholder="123456",
                         max_chars=6,
-                        help="Enter the 6-digit verification code sent to your email",
+                        help="Enter the 6-digit verification code sent to your email inbox",
                     )
                     confirm_submitted = st.form_submit_button(
                         "Verify & Activate Account",
@@ -1191,11 +1144,13 @@ def render_auth_page() -> None:
                 if confirm_submitted:
                     code_to_check = (su_code_input or "").strip()
                     if not code_to_check:
-                        st.error("Please enter the 6-digit launch code.")
+                        st.error("Please enter the 6-digit launch code from your email.")
                     elif not verify_otp(verified_target, "signup_verify", code_to_check):
-                        st.error("Invalid or expired verification code. Please check your code and try again.")
+                        st.error("Invalid or expired verification code. Please check your email and try again.")
                     else:
                         u_data = st.session_state.get("su_cached_data", {})
+                        if u_data.get("overwrite_id"):
+                            delete_user_by_id(u_data["overwrite_id"])
                         ok, msg, new_user = register_user(
                             u_data.get("user", ""),
                             verified_target,
@@ -1207,7 +1162,6 @@ def render_auth_page() -> None:
                             st.toast("Email verified! Welcome to Lumen.", icon="🎉")
                             st.session_state.pop("su_email_verified_target", None)
                             st.session_state.pop("su_cached_data", None)
-                            st.session_state.pop("dev_last_otp_code", None)
                             sign_in(new_user)
                         else:
                             st.error(msg)
@@ -1215,10 +1169,14 @@ def render_auth_page() -> None:
                 c_resend, c_back = st.columns(2)
                 with c_resend:
                     if st.button("🔄 Resend Email", width="stretch", key="su_resend_btn"):
-                        new_code = create_otp(verified_target, "signup_verify", validity_minutes=15)
-                        send_auth_email(verified_target, "[Lumen] Please verify your email address", new_code, "Account Verification")
-                        st.toast("New verification launch code sent!", icon="📬")
-                        st.rerun()
+                        with st.spinner("Resending verification code..."):
+                            new_code = create_otp(verified_target, "signup_verify", validity_minutes=15)
+                            ok_r, msg_r = send_auth_email(verified_target, "[Lumen] Please verify your email address", new_code, "Account Verification")
+                        if ok_r:
+                            st.toast("New verification code sent to your inbox!", icon="📬")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_r}")
                 with c_back:
                     if st.button("✏️ Change Email", width="stretch", key="su_back_edit_btn"):
                         st.session_state.pop("su_email_verified_target", None)
@@ -1335,29 +1293,8 @@ def render_auth_page() -> None:
                     unsafe_allow_html=True,
                 )
 
-                dev_code = st.session_state.get("dev_last_otp_code")
-                dev_email = st.session_state.get("dev_last_otp_email")
-                has_dev_code = bool(dev_code and dev_email == fp_target)
-
-                if has_dev_code:
-                    col_code_msg, col_code_btn = st.columns([3, 1.4], vertical_alignment="center")
-                    with col_code_msg:
-                        st.markdown(
-                            f"""
-                            <div style="background:rgba(56, 189, 248, 0.08);border:1px solid rgba(56, 189, 248, 0.25);border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#8B949E;">
-                              💡 <b>GitHub Sandbox Code</b>: <span style="font-family:monospace;font-weight:800;color:#38BDF8;font-size:1.05rem;letter-spacing:2px;margin-left:4px;">{dev_code}</span>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    with col_code_btn:
-                        if st.button("⚡ Autofill Code", width="stretch", key="btn_autofill_fp_code"):
-                            st.session_state["fp_code_autofill_val"] = dev_code
-                            st.rerun()
-
                 with st.form("reset_pwd_form", border=True):
-                    initial_val = st.session_state.pop("fp_code_autofill_val", "")
-                    fp_code = st.text_input("6-Digit Reset Code", value=initial_val, placeholder="123456", max_chars=6)
+                    fp_code = st.text_input("6-Digit Reset Code", placeholder="123456", max_chars=6)
                     np1, np2 = st.columns(2)
                     new_pwd = np1.text_input("New Password", type="password", placeholder="At least 6 chars")
                     confirm_npwd = np2.text_input("Confirm New Password", type="password", placeholder="Re-enter password")
@@ -1366,7 +1303,7 @@ def render_auth_page() -> None:
 
                 if reset_submit:
                     if not fp_code:
-                        st.error("Please enter the 6-digit reset code.")
+                        st.error("Please enter the 6-digit reset code from your email.")
                     elif new_pwd != confirm_npwd:
                         st.error("New passwords do not match.")
                     else:
@@ -1375,7 +1312,6 @@ def render_auth_page() -> None:
                             st.toast(msg, icon="✅")
                             target_em = fp_target
                             st.session_state.pop("fp_target_email", None)
-                            st.session_state.pop("dev_last_otp_code", None)
                             ok_l, _, u = authenticate_user(target_em, new_pwd)
                             if ok_l and u:
                                 sign_in(u)
@@ -1385,10 +1321,14 @@ def render_auth_page() -> None:
                 c_resend, c_back = st.columns(2)
                 with c_resend:
                     if st.button("🔄 Resend Code", width="stretch", key="fp_resend_btn"):
-                        new_code = create_otp(fp_target, "reset_password", validity_minutes=15)
-                        send_auth_email(fp_target, "[Lumen] Please reset your password", new_code, "Password Reset")
-                        st.toast("New password reset code sent!", icon="🔑")
-                        st.rerun()
+                        with st.spinner("Resending password reset code..."):
+                            new_code = create_otp(fp_target, "reset_password", validity_minutes=15)
+                            ok_r, msg_r = send_auth_email(fp_target, "[Lumen] Please reset your password", new_code, "Password Reset")
+                        if ok_r:
+                            st.toast("New password reset code sent!", icon="🔑")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_r}")
                 with c_back:
                     if st.button("✏️ Change Email", width="stretch", key="fp_back_btn"):
                         st.session_state.pop("fp_target_email", None)
@@ -1428,40 +1368,18 @@ def render_auth_page() -> None:
                     unsafe_allow_html=True,
                 )
 
-                dev_code = st.session_state.get("dev_last_otp_code")
-                dev_email = st.session_state.get("dev_last_otp_email")
-                has_dev_code = bool(dev_code and dev_email == otp_target)
-
-                if has_dev_code:
-                    col_code_msg, col_code_btn = st.columns([3, 1.4], vertical_alignment="center")
-                    with col_code_msg:
-                        st.markdown(
-                            f"""
-                            <div style="background:rgba(56, 189, 248, 0.08);border:1px solid rgba(56, 189, 248, 0.25);border-radius:8px;padding:8px 12px;font-size:0.84rem;color:#8B949E;">
-                              💡 <b>GitHub Sandbox Code</b>: <span style="font-family:monospace;font-weight:800;color:#38BDF8;font-size:1.05rem;letter-spacing:2px;margin-left:4px;">{dev_code}</span>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    with col_code_btn:
-                        if st.button("⚡ Autofill Code", width="stretch", key="btn_autofill_otp_code"):
-                            st.session_state["otp_code_autofill_val"] = dev_code
-                            st.rerun()
-
                 with st.form("otp_login_form", border=True):
-                    initial_val = st.session_state.pop("otp_code_autofill_val", "")
-                    code_entered = st.text_input("6-Digit Sign-In Code", value=initial_val, placeholder="123456", max_chars=6)
+                    code_entered = st.text_input("6-Digit Sign-In Code", placeholder="123456", max_chars=6)
                     login_otp_submit = st.form_submit_button("Sign In with Code", type="primary", icon=":material/login:", width="stretch")
 
                 if login_otp_submit:
                     if not code_entered:
-                        st.error("Please enter the 6-digit code.")
+                        st.error("Please enter the 6-digit code from your email.")
                     else:
                         ok, msg, user_obj = login_with_email_otp(otp_target, code_entered)
                         if ok and user_obj:
                             st.toast(msg, icon="🎉")
                             st.session_state.pop("otp_target_email", None)
-                            st.session_state.pop("dev_last_otp_code", None)
                             sign_in(user_obj)
                         else:
                             st.error(msg)
@@ -1469,10 +1387,14 @@ def render_auth_page() -> None:
                 c_resend, c_back = st.columns(2)
                 with c_resend:
                     if st.button("🔄 Resend Code", width="stretch", key="otp_resend_btn"):
-                        new_code = create_otp(otp_target, "email_login", validity_minutes=15)
-                        send_auth_email(otp_target, "[Lumen] Your sign-in launch code", new_code, "Passwordless Sign-in")
-                        st.toast("New sign-in code sent!", icon="📬")
-                        st.rerun()
+                        with st.spinner("Resending sign-in code..."):
+                            new_code = create_otp(otp_target, "email_login", validity_minutes=15)
+                            ok_r, msg_r = send_auth_email(otp_target, "[Lumen] Your sign-in launch code", new_code, "Passwordless Sign-in")
+                        if ok_r:
+                            st.toast("New sign-in code sent to your inbox!", icon="📬")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_r}")
                 with c_back:
                     if st.button("✏️ Change Email", width="stretch", key="otp_back_btn"):
                         st.session_state.pop("otp_target_email", None)
