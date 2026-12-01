@@ -8,11 +8,14 @@ OTP login, password recovery, and developer sandbox fallback.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import secrets
 import smtplib
 import socket
 import sqlite3
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -114,6 +117,7 @@ def get_smtp_config() -> dict[str, Any]:
     sender = env_vars.get("SMTP_SENDER") or os.environ.get("SMTP_SENDER") or settings.get("smtp_sender", "").strip() or user
     ssl_val = env_vars.get("SMTP_SSL") or os.environ.get("SMTP_SSL") or str(settings.get("smtp_ssl", "false"))
     use_ssl = ssl_val.lower() in ("true", "1", "yes")
+    resend_key = env_vars.get("RESEND_API_KEY") or os.environ.get("RESEND_API_KEY") or settings.get("resend_api_key", "").strip()
 
     is_configured = bool(host and user and password)
     return {
@@ -124,6 +128,7 @@ def get_smtp_config() -> dict[str, Any]:
         "sender": sender,
         "use_ssl": use_ssl,
         "is_configured": is_configured,
+        "resend_api_key": resend_key,
     }
 
 
@@ -238,8 +243,17 @@ def send_auth_email(to_email: str, subject: str, code: str, purpose: str) -> tup
     msg.attach(MIMEText(body_text, "plain"))
     msg.attach(MIMEText(body_html, "html"))
 
-    # Priority 1: Configured SMTP credentials (in settings or .env)
+    # Priority 1: Resend HTTPS Email API (works reliably on cloud hosts with no email password)
     cfg = get_smtp_config()
+    if cfg.get("resend_api_key"):
+        ok_r, msg_r = _deliver_via_resend(
+            cfg["resend_api_key"], clean_email, subject, body_html, body_text
+        )
+        if ok_r:
+            return True, f"Verification launch code delivered to {clean_email}! Check your inbox."
+        print(f"[AUTH] Resend API delivery failed: {msg_r}")
+
+    # Priority 2: Configured SMTP credentials (in settings or .env)
     if cfg["is_configured"]:
         sender = cfg["sender"] or cfg["user"]
         msg["From"] = f"Lumen Security <{sender}>"
@@ -293,6 +307,79 @@ def send_auth_email(to_email: str, subject: str, code: str, purpose: str) -> tup
         pass
 
     return True, f"Verification launch code generated for {clean_email}!"
+
+
+def _deliver_via_resend(
+    api_key: str, to_email: str, subject: str, html_body: str, text_body: str
+) -> tuple[bool, str]:
+    """Send an email over HTTPS using Resend API (no SMTP ports or email passwords needed)."""
+    payload = json.dumps(
+        {
+            "from": "Lumen <onboarding@resend.dev>",
+            "to": [to_email],
+            "subject": subject,
+            "html": html_body,
+            "text": text_body,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key.strip()}",
+            "Content-Type": "application/json",
+            "User-Agent": "Lumen-Expense-Tracker/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            if 200 <= resp.status < 300:
+                return True, f"Verification code sent to {to_email}! Check your inbox."
+            return False, f"Email API returned status {resp.status}."
+    except urllib.error.HTTPError as e:
+        try:
+            err_body = json.loads(e.read().decode("utf-8", errors="replace"))
+            err_msg = err_body.get("message") or err_body.get("error") or str(e)
+        except Exception:
+            err_msg = str(e)
+        return False, f"Resend rejected the request: {err_msg}"
+    except Exception as e:
+        return False, f"Could not reach Resend API: {e}"
+
+
+def send_resend_verification_code(api_key: str, to_email: str, code: str) -> tuple[bool, str]:
+    """Send a live 6-digit verification code via Resend API to test that the email is real."""
+    clean_key = api_key.strip()
+    clean_email = to_email.strip().lower()
+    if not clean_key:
+        return False, "Please paste your Resend API key (starts with re_)."
+    if not clean_email or "@" not in clean_email or "." not in clean_email.split("@", 1)[1]:
+        return False, "Please enter a valid email address."
+
+    body_text = (
+        f"Lumen Email Connection Test\n\n"
+        f"Your 6-digit verification code is:\n"
+        f"  {code}\n\n"
+        f"Enter this code in Lumen to confirm your email is real and finish connecting.\n"
+        f"This code expires in 10 minutes.\n\n— Lumen"
+    )
+    body_html = f"""
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px 24px;background:#0d1117;color:#c9d1d9;border-radius:12px;border:1px solid #30363d;">
+      <div style="text-align:center;margin-bottom:20px;">
+        <div style="font-size:32px;line-height:1;">✨</div>
+        <h2 style="color:#ffffff;font-size:20px;margin:10px 0 4px;font-weight:600;">Confirm your email connection</h2>
+        <p style="color:#8b949e;font-size:14px;margin:0;">Enter this 6-digit code in Lumen to verify your email is real.</p>
+      </div>
+      <div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:22px;text-align:center;margin:20px 0;">
+        <div style="font-size:34px;font-weight:700;letter-spacing:8px;color:#58a6ff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;">{code}</div>
+      </div>
+      <p style="font-size:12px;color:#8b949e;text-align:center;margin:0;">Expires in 10 minutes.</p>
+    </div>
+    """
+    return _deliver_via_resend(
+        clean_key, clean_email, "[Lumen] Your email verification test code", body_html, body_text
+    )
 
 
 def send_smtp_verification_code(
@@ -1049,72 +1136,112 @@ def render_auth_page() -> None:
                         st.session_state.pop("su_email_verified_target", None)
                         st.rerun()
 
-            with st.expander("⚙️ Connect Gmail or Outlook (Send Real Emails in 1-Click)"):
-                st.markdown(
-                    """
-                    **Quick 4-Step Setup:**
-                    1. **Pick your email provider** below (Server & Port fill in automatically).
-                    2. **Enter your email address** (e.g. `you@gmail.com` or `you@outlook.com`).
-                    3. **Enter your password** in the Password box.
-                       *Using Gmail or Outlook with 2-Step Verification?* Open [Google Security](https://myaccount.google.com/security) or [Microsoft Security](https://account.live.com/proofs/Manage) to generate a quick sign-in password if your regular password is rejected.
-                    4. Click **Send Verification Code & Test**, then enter the 6-digit code from your inbox to confirm your email is real and save!
-                    """
-                )
-
-                _smtp_presets = {
-                    "Gmail": ("smtp.gmail.com", 587, "you@gmail.com"),
-                    "Outlook / Hotmail": ("smtp-mail.outlook.com", 587, "you@outlook.com"),
-                    "Yahoo": ("smtp.mail.yahoo.com", 587, "you@yahoo.com"),
-                    "Custom": ("", 587, "you@yourdomain.com"),
-                }
-
-                def _on_smtp_provider_change() -> None:
-                    prov = st.session_state.get("auth_smtp_provider", "Gmail")
-                    h, p, _ = _smtp_presets.get(prov, ("smtp.gmail.com", 587, "you@gmail.com"))
-                    st.session_state["auth_smtp_h"] = h
-                    st.session_state["auth_smtp_p"] = p
-
-                provider = st.radio(
-                    "Email Provider",
-                    list(_smtp_presets.keys()),
+            with st.expander("⚙️ Connect Real Emails (No Email Password Needed)"):
+                setup_mode = st.radio(
+                    "Connection Method",
+                    ["⚡ Free Email API (Recommended)", "🔧 SMTP Server (Advanced)"],
                     horizontal=True,
-                    key="auth_smtp_provider",
-                    on_change=_on_smtp_provider_change,
+                    key="auth_email_setup_mode",
                 )
-                default_host, default_port, email_ph = _smtp_presets[provider]
-                if "auth_smtp_h" not in st.session_state:
-                    st.session_state["auth_smtp_h"] = default_host
-                if "auth_smtp_p" not in st.session_state:
-                    st.session_state["auth_smtp_p"] = default_port
 
-                c_h, c_p = st.columns([2, 1])
-                smtp_h = c_h.text_input("SMTP Server Host", key="auth_smtp_h", placeholder="e.g. smtp.gmail.com")
-                smtp_p = c_p.number_input("Port", min_value=1, max_value=65535, key="auth_smtp_p")
-                c_u, c_pw = st.columns(2)
-                smtp_u = c_u.text_input("Your Email", placeholder=email_ph, key="auth_smtp_u")
-                smtp_pw = c_pw.text_input("Password", type="password", placeholder="••••••••", key="auth_smtp_pw")
-
-                if st.button("📧 Send Verification Code & Test", type="primary", key="auth_send_smtp_test", width="stretch"):
-                    if not smtp_h.strip() or not smtp_u.strip() or not smtp_pw.strip():
-                        st.error("Please fill in your SMTP server, email, and password.")
-                    else:
-                        clean_test_email = smtp_u.strip().lower()
+                if setup_mode == "⚡ Free Email API (Recommended)":
+                    st.markdown(
+                        """
+                        **Easiest 3-Step Setup (works with Gmail & Outlook, no email password required):**
+                        1. Create a free account at [resend.com/signup](https://resend.com/signup) (takes 15 seconds with Google or GitHub).
+                        2. Click **API Keys → Create API Key** and copy the key (`re_...`).
+                        3. Paste the key and **your same Resend account email** below, click **📧 Send Verification Code & Test**, then enter the 6-digit code from your inbox!
+                        """
+                    )
+                    c_rk, c_re = st.columns(2)
+                    resend_key_in = c_rk.text_input(
+                        "Resend API Key",
+                        type="password",
+                        placeholder="re_xxxxxxxxxxxxxxxxx",
+                        key="auth_resend_key",
+                    )
+                    resend_email_in = c_re.text_input(
+                        "Your Email (to test)",
+                        placeholder="you@gmail.com",
+                        key="auth_resend_email",
+                    )
+                    if st.button("📧 Send Verification Code & Test", type="primary", key="auth_send_resend_test", width="stretch"):
+                        clean_test_email = (resend_email_in or "").strip().lower()
                         with st.spinner(f"Sending 6-digit verification code to {clean_test_email}..."):
                             test_code = create_otp(clean_test_email, "smtp_verify", validity_minutes=10)
-                            ok_test, msg_test = send_smtp_verification_code(
-                                smtp_h.strip(), int(smtp_p), clean_test_email, smtp_pw.strip(), test_code
+                            ok_test, msg_test = send_resend_verification_code(
+                                resend_key_in, clean_test_email, test_code
                             )
                         if ok_test:
                             st.session_state["smtp_verify_pending"] = {
-                                "host": smtp_h.strip(),
-                                "port": str(int(smtp_p)),
+                                "mode": "resend",
+                                "api_key": resend_key_in.strip(),
                                 "email": clean_test_email,
-                                "pass": smtp_pw.strip(),
                             }
                             st.toast("Verification code sent! Check your inbox.", icon="📧")
                             st.rerun()
                         else:
                             st.error(f"❌ {msg_test}")
+                else:
+                    st.info(
+                        "ℹ️ **Heads up:** Google and Microsoft block regular account passwords over SMTP. "
+                        "If you get a sign-in or disconnect error, switch to **⚡ Free Email API (Recommended)** above—no email password needed!"
+                    )
+                    _smtp_presets = {
+                        "Gmail": ("smtp.gmail.com", 587, "you@gmail.com"),
+                        "Outlook / Hotmail": ("smtp-mail.outlook.com", 587, "you@outlook.com"),
+                        "Yahoo": ("smtp.mail.yahoo.com", 587, "you@yahoo.com"),
+                        "Custom": ("", 587, "you@yourdomain.com"),
+                    }
+
+                    def _on_smtp_provider_change() -> None:
+                        prov = st.session_state.get("auth_smtp_provider", "Gmail")
+                        h, p, _ = _smtp_presets.get(prov, ("smtp.gmail.com", 587, "you@gmail.com"))
+                        st.session_state["auth_smtp_h"] = h
+                        st.session_state["auth_smtp_p"] = p
+
+                    provider = st.radio(
+                        "Email Provider",
+                        list(_smtp_presets.keys()),
+                        horizontal=True,
+                        key="auth_smtp_provider",
+                        on_change=_on_smtp_provider_change,
+                    )
+                    default_host, default_port, email_ph = _smtp_presets[provider]
+                    if "auth_smtp_h" not in st.session_state:
+                        st.session_state["auth_smtp_h"] = default_host
+                    if "auth_smtp_p" not in st.session_state:
+                        st.session_state["auth_smtp_p"] = default_port
+
+                    c_h, c_p = st.columns([2, 1])
+                    smtp_h = c_h.text_input("SMTP Server Host", key="auth_smtp_h", placeholder="e.g. smtp.gmail.com")
+                    smtp_p = c_p.number_input("Port", min_value=1, max_value=65535, key="auth_smtp_p")
+                    c_u, c_pw = st.columns(2)
+                    smtp_u = c_u.text_input("Your Email", placeholder=email_ph, key="auth_smtp_u")
+                    smtp_pw = c_pw.text_input("Password", type="password", placeholder="••••••••", key="auth_smtp_pw")
+
+                    if st.button("📧 Send Verification Code & Test", type="primary", key="auth_send_smtp_test", width="stretch"):
+                        if not smtp_h.strip() or not smtp_u.strip() or not smtp_pw.strip():
+                            st.error("Please fill in your SMTP server, email, and password.")
+                        else:
+                            clean_test_email = smtp_u.strip().lower()
+                            with st.spinner(f"Sending 6-digit verification code to {clean_test_email}..."):
+                                test_code = create_otp(clean_test_email, "smtp_verify", validity_minutes=10)
+                                ok_test, msg_test = send_smtp_verification_code(
+                                    smtp_h.strip(), int(smtp_p), clean_test_email, smtp_pw.strip(), test_code
+                                )
+                            if ok_test:
+                                st.session_state["smtp_verify_pending"] = {
+                                    "mode": "smtp",
+                                    "host": smtp_h.strip(),
+                                    "port": str(int(smtp_p)),
+                                    "email": clean_test_email,
+                                    "pass": smtp_pw.strip(),
+                                }
+                                st.toast("Verification code sent! Check your inbox.", icon="📧")
+                                st.rerun()
+                            else:
+                                st.error(f"❌ {msg_test}")
 
                 pending_smtp = st.session_state.get("smtp_verify_pending")
                 if pending_smtp:
@@ -1134,13 +1261,16 @@ def render_auth_page() -> None:
                         if not entered:
                             st.error("Please enter the 6-digit code from your email.")
                         elif verify_otp(pending_smtp["email"], "smtp_verify", entered):
-                            db.set_setting("smtp_host", pending_smtp["host"], user_id=1)
-                            db.set_setting("smtp_port", pending_smtp["port"], user_id=1)
-                            db.set_setting("smtp_user", pending_smtp["email"], user_id=1)
-                            db.set_setting("smtp_pass", pending_smtp["pass"], user_id=1)
-                            db.set_setting("smtp_sender", pending_smtp["email"], user_id=1)
+                            if pending_smtp.get("mode") == "resend":
+                                db.set_setting("resend_api_key", pending_smtp["api_key"], user_id=1)
+                            else:
+                                db.set_setting("smtp_host", pending_smtp["host"], user_id=1)
+                                db.set_setting("smtp_port", pending_smtp["port"], user_id=1)
+                                db.set_setting("smtp_user", pending_smtp["email"], user_id=1)
+                                db.set_setting("smtp_pass", pending_smtp["pass"], user_id=1)
+                                db.set_setting("smtp_sender", pending_smtp["email"], user_id=1)
                             st.session_state.pop("smtp_verify_pending", None)
-                            st.success(f"🎉 Verified & saved! Real emails will now send from {pending_smtp['email']}.")
+                            st.success(f"🎉 Verified & saved! Real emails are now active for {pending_smtp['email']}.")
                             st.toast("Email verified and connected!", icon="✅")
                         else:
                             st.error("❌ Invalid or expired code. Double-check your inbox or resend.")
