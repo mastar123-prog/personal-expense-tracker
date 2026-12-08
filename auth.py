@@ -258,11 +258,16 @@ def send_auth_email(to_email: str, subject: str, code: str, purpose: str) -> tup
     cfg = get_smtp_config()
     if cfg.get("resend_api_key"):
         ok_r, msg_r = _deliver_via_resend(
-            cfg["resend_api_key"], clean_email, subject, body_html, body_text
+            cfg["resend_api_key"],
+            clean_email,
+            subject,
+            body_html,
+            body_text,
+            from_addr=cfg.get("resend_from") or "Lumen <onboarding@resend.dev>",
         )
         if ok_r:
             return True, f"Verification launch code delivered to {clean_email}! Check your inbox."
-        print(f"[AUTH] Resend API delivery failed: {msg_r}")
+        return False, msg_r
 
     # Priority 2: Configured SMTP credentials (in settings or .env)
     if cfg["is_configured"]:
@@ -409,12 +414,17 @@ def _deliver_via_formsubmit(
 
 
 def _deliver_via_resend(
-    api_key: str, to_email: str, subject: str, html_body: str, text_body: str
+    api_key: str,
+    to_email: str,
+    subject: str,
+    html_body: str,
+    text_body: str,
+    from_addr: str = "Lumen <onboarding@resend.dev>",
 ) -> tuple[bool, str]:
     """Send an email over HTTPS using Resend API (no SMTP ports or email passwords needed)."""
     payload = json.dumps(
         {
-            "from": "Lumen <onboarding@resend.dev>",
+            "from": from_addr,
             "to": [to_email],
             "subject": subject,
             "html": html_body,
