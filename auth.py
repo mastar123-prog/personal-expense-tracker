@@ -14,6 +14,7 @@ import secrets
 import smtplib
 import socket
 import sqlite3
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -107,18 +108,26 @@ def get_smtp_config() -> dict[str, Any]:
 
     settings = db.get_settings(user_id=1)
 
-    host = env_vars.get("SMTP_HOST") or os.environ.get("SMTP_HOST") or settings.get("smtp_host", "").strip()
-    port_str = env_vars.get("SMTP_PORT") or os.environ.get("SMTP_PORT") or str(settings.get("smtp_port", 587))
+    def _secret(key: str) -> str:
+        try:
+            val = st.secrets.get(key, "")
+            return str(val).strip() if val is not None else ""
+        except Exception:
+            return ""
+
+    host = env_vars.get("SMTP_HOST") or os.environ.get("SMTP_HOST") or _secret("SMTP_HOST") or settings.get("smtp_host", "").strip()
+    port_str = env_vars.get("SMTP_PORT") or os.environ.get("SMTP_PORT") or _secret("SMTP_PORT") or str(settings.get("smtp_port", 587))
     try:
         port = int(port_str or 587)
     except ValueError:
         port = 587
-    user = env_vars.get("SMTP_USER") or os.environ.get("SMTP_USER") or settings.get("smtp_user", "").strip()
-    password = env_vars.get("SMTP_PASS") or os.environ.get("SMTP_PASS") or settings.get("smtp_pass", "").strip()
-    sender = env_vars.get("SMTP_SENDER") or os.environ.get("SMTP_SENDER") or settings.get("smtp_sender", "").strip() or user
-    ssl_val = env_vars.get("SMTP_SSL") or os.environ.get("SMTP_SSL") or str(settings.get("smtp_ssl", "false"))
+    user = env_vars.get("SMTP_USER") or os.environ.get("SMTP_USER") or _secret("SMTP_USER") or settings.get("smtp_user", "").strip()
+    password = env_vars.get("SMTP_PASS") or os.environ.get("SMTP_PASS") or _secret("SMTP_PASS") or settings.get("smtp_pass", "").strip()
+    sender = env_vars.get("SMTP_SENDER") or os.environ.get("SMTP_SENDER") or _secret("SMTP_SENDER") or settings.get("smtp_sender", "").strip() or user
+    ssl_val = env_vars.get("SMTP_SSL") or os.environ.get("SMTP_SSL") or _secret("SMTP_SSL") or str(settings.get("smtp_ssl", "false"))
     use_ssl = ssl_val.lower() in ("true", "1", "yes")
-    resend_key = env_vars.get("RESEND_API_KEY") or os.environ.get("RESEND_API_KEY") or settings.get("resend_api_key", "").strip()
+    resend_key = env_vars.get("RESEND_API_KEY") or os.environ.get("RESEND_API_KEY") or _secret("RESEND_API_KEY") or settings.get("resend_api_key", "").strip()
+    resend_from = env_vars.get("RESEND_FROM") or os.environ.get("RESEND_FROM") or _secret("RESEND_FROM") or "Lumen <onboarding@resend.dev>"
 
     is_configured = bool(host and user and password)
     return {
@@ -130,6 +139,7 @@ def get_smtp_config() -> dict[str, Any]:
         "use_ssl": use_ssl,
         "is_configured": is_configured,
         "resend_api_key": resend_key,
+        "resend_from": resend_from,
     }
 
 
@@ -349,35 +359,53 @@ def _deliver_via_formsubmit(
         },
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            data = json.loads(raw) if raw.strip().startswith("{") else {}
-            success_val = str(data.get("success", "")).lower()
-            msg_text = str(data.get("message", "")).strip()
-            if success_val == "true":
-                return "sent", f"Verification code sent to {clean_email}! Check your inbox (and spam folder)."
-            if "activat" in msg_text.lower() or "confirm" in msg_text.lower():
-                return (
-                    "activation",
-                    f"One-time activation email sent to {clean_email}! Open your inbox, click 'Activate Form', then click 'Send Verification Code' again to receive your 6-digit code.",
-                )
-            return "error", msg_text or "Email service could not send right now. Please try again."
-    except urllib.error.HTTPError as e:
+    last_err = "Email service could not send right now. Please try again."
+    for attempt in range(2):
         try:
-            raw = e.read().decode("utf-8", errors="replace")
-            data = json.loads(raw) if raw.strip().startswith("{") else {}
-            msg_text = str(data.get("message", "")).strip()
-            if "activat" in msg_text.lower() or "confirm" in msg_text.lower():
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw) if raw.strip().startswith("{") else {}
+                success_val = str(data.get("success", "")).lower()
+                msg_text = str(data.get("message", "")).strip()
+                if success_val == "true":
+                    return "sent", f"Verification code sent to {clean_email}! Check your inbox (and spam folder)."
+                if "activat" in msg_text.lower() or "confirm" in msg_text.lower():
+                    return (
+                        "activation",
+                        f"One-time activation email sent to {clean_email}! Open your inbox, click 'Activate Form', then click 'Send Verification Code' again to receive your 6-digit code.",
+                    )
+                last_err = msg_text or last_err
+                break
+        except urllib.error.HTTPError as e:
+            raw = ""
+            try:
+                raw = e.read().decode("utf-8", errors="replace")
+                data = json.loads(raw) if raw.strip().startswith("{") else {}
+                msg_text = str(data.get("message", "")).strip()
+                if "activat" in msg_text.lower() or "confirm" in msg_text.lower():
+                    return (
+                        "activation",
+                        f"One-time activation email sent to {clean_email}! Open your inbox, click 'Activate Form', then click 'Send Verification Code' again to receive your 6-digit code.",
+                    )
+            except Exception:
+                msg_text = ""
+
+            if e.code in (502, 503, 504, 521, 522, 524):
+                if attempt == 0:
+                    time.sleep(1.2)
+                    continue
                 return (
-                    "activation",
-                    f"One-time activation email sent to {clean_email}! Open your inbox, click 'Activate Form', then click 'Send Verification Code' again to receive your 6-digit code.",
+                    "error",
+                    f"The free public email relay (formsubmit.co) is temporarily down (Error {e.code}). "
+                    "Please try again in a minute, or add `RESEND_API_KEY = \"re_...\"` to Streamlit Cloud → Settings → Secrets for 100% reliable instant email delivery.",
                 )
             return "error", msg_text or f"Email service error ({e.code})."
-        except Exception:
-            return "error", f"Email service error ({e.code})."
-    except Exception as e:
-        return "error", f"Could not reach email service: {e}"
+        except Exception as e:
+            if attempt == 0:
+                time.sleep(1.0)
+                continue
+            return "error", f"Could not reach email service: {e}"
+    return "error", last_err
 
 
 def _deliver_via_resend(
@@ -831,6 +859,99 @@ def sign_out() -> None:
     st.rerun()
 
 
+def _render_email_verify_expander(key_prefix: str) -> None:
+    """Render the email-only real verification code dropdown (no password, port, or SMTP host)."""
+    with st.expander("📧 Verify Your Email (Send Real Emails — Email Only!)"):
+        st.markdown(
+            """
+            **Quick 2-Step Verification (just your email — no password, port, or server needed!):**
+            1. Enter your email address below and click **📧 Send Verification Code**.
+            2. Enter the 6-digit code sent to your inbox to confirm your email is real!
+            """
+        )
+        saved_verified = db.get_settings(user_id=1).get("verified_email", "").strip()
+        if saved_verified:
+            st.success(f"✅ Verified email: **{saved_verified}**")
+
+        only_email_in = st.text_input(
+            "Your Email",
+            value=saved_verified,
+            placeholder="you@gmail.com",
+            key=f"{key_prefix}_only_email_input",
+        )
+
+        if st.button(
+            "📧 Send Verification Code",
+            type="primary",
+            key=f"{key_prefix}_send_only_email_code",
+            width="stretch",
+        ):
+            clean_test_email = (only_email_in or "").strip().lower()
+            if not clean_test_email or "@" not in clean_test_email:
+                st.error("Please enter a valid email address.")
+            else:
+                with st.spinner(f"Sending 6-digit verification code to {clean_test_email}..."):
+                    test_code = create_otp(clean_test_email, "email_real_test", validity_minutes=15)
+                    ok_send, msg_send = send_auth_email(
+                        clean_test_email,
+                        "[Lumen] Your 6-digit verification code",
+                        test_code,
+                        "Email Verification",
+                    )
+                if ok_send:
+                    st.session_state["email_verify_pending"] = clean_test_email
+                    st.session_state.pop("email_verify_activation_needed", None)
+                    st.toast("6-digit verification code sent! Check your inbox.", icon="📧")
+                    st.rerun()
+                elif "activat" in msg_send.lower():
+                    st.session_state["email_verify_activation_needed"] = clean_test_email
+                    st.session_state.pop("email_verify_pending", None)
+                    st.rerun()
+                else:
+                    st.error(f"❌ {msg_send}")
+
+        act_email = st.session_state.get("email_verify_activation_needed")
+        if act_email:
+            st.info(
+                f"📬 **One-time activation email sent to `{act_email}`!**\n\n"
+                "Open your inbox (or spam folder), click **Activate Form**, then click **📧 Send Verification Code** above to receive your 6-digit code."
+            )
+
+        pending_email = st.session_state.get("email_verify_pending")
+        if pending_email:
+            st.info(
+                f"📬 We sent a 6-digit verification code to **{pending_email}**. "
+                "Enter it below to confirm your email is real:"
+            )
+            c_vc, c_vb = st.columns([2, 1.4], vertical_alignment="bottom")
+            code_in = c_vc.text_input(
+                "6-Digit Verification Code",
+                placeholder="123456",
+                max_chars=6,
+                key=f"{key_prefix}_only_email_verify_code",
+            )
+            if c_vb.button(
+                "✅ Verify Email",
+                type="primary",
+                key=f"{key_prefix}_confirm_only_email_code",
+                width="stretch",
+            ):
+                entered = (code_in or "").strip()
+                if not entered:
+                    st.error("Please enter the 6-digit code from your email.")
+                elif verify_otp(pending_email, "email_real_test", entered):
+                    db.set_setting("verified_email", pending_email, user_id=1)
+                    st.session_state.pop("email_verify_pending", None)
+                    st.success(f"🎉 **{pending_email}** is verified! Real emails are now working.")
+                    st.toast("Email verified!", icon="✅")
+                else:
+                    st.error("❌ Invalid or expired code. Check your inbox or send a new code.")
+
+            if st.button("Cancel", key=f"{key_prefix}_cancel_only_email_verify", width="stretch"):
+                st.session_state.pop("email_verify_pending", None)
+                st.rerun()
+
+
 # ----------------------------------------------------------------------------- Auth Portal UI
 def render_auth_page() -> None:
     """Render the GitHub-style sign in, sign up, forgot password, and email OTP portal."""
@@ -906,6 +1027,9 @@ def render_auth_page() -> None:
                     sign_in(user)
                 else:
                     st.error("Demo account could not be found.")
+
+            st.write("")
+            _render_email_verify_expander("login")
 
         # Tab 2: Create Account (GitHub-style 2-Step Flow)
         with tab_signup:
@@ -1182,82 +1306,7 @@ def render_auth_page() -> None:
                         st.session_state.pop("su_email_verified_target", None)
                         st.rerun()
 
-            with st.expander("📧 Verify Your Email (Send Real Emails — Email Only!)"):
-                st.markdown(
-                    """
-                    **Quick 2-Step Setup (just your email — no password, port, or server needed!):**
-                    1. Enter your email address below and click **📧 Send Verification Code**.
-                    2. *(First time only)* Click **Activate Form** in the quick email sent to your inbox, then click **📧 Send Verification Code** again and enter the 6-digit code!
-                    """
-                )
-                saved_verified = db.get_settings(user_id=1).get("verified_email", "").strip()
-                if saved_verified:
-                    st.success(f"✅ Connected email: **{saved_verified}**")
-
-                only_email_in = st.text_input(
-                    "Your Email",
-                    value=saved_verified,
-                    placeholder="you@gmail.com",
-                    key="auth_only_email_input",
-                )
-
-                if st.button("📧 Send Verification Code", type="primary", key="auth_send_only_email_code", width="stretch"):
-                    clean_test_email = (only_email_in or "").strip().lower()
-                    with st.spinner(f"Sending verification code to {clean_test_email}..."):
-                        test_code = create_otp(clean_test_email, "email_real_test", validity_minutes=15)
-                        fs_status, fs_msg = _deliver_via_formsubmit(
-                            clean_test_email,
-                            "[Lumen] Your 6-digit verification code",
-                            test_code,
-                            "Email Verification Test",
-                        )
-                    if fs_status == "sent":
-                        st.session_state["email_verify_pending"] = clean_test_email
-                        st.session_state.pop("email_verify_activation_needed", None)
-                        st.toast("6-digit verification code sent! Check your inbox.", icon="📧")
-                        st.rerun()
-                    elif fs_status == "activation":
-                        st.session_state["email_verify_activation_needed"] = clean_test_email
-                        st.session_state.pop("email_verify_pending", None)
-                        st.rerun()
-                    else:
-                        st.error(f"❌ {fs_msg}")
-
-                act_email = st.session_state.get("email_verify_activation_needed")
-                if act_email:
-                    st.info(
-                        f"📬 **One-time activation email sent to `{act_email}`!**\n\n"
-                        "Open your inbox (or spam folder), click **Activate Form**, then click **📧 Send Verification Code** above to get your 6-digit code."
-                    )
-
-                pending_email = st.session_state.get("email_verify_pending")
-                if pending_email:
-                    st.info(
-                        f"📬 We sent a 6-digit verification code to **{pending_email}**. "
-                        "Enter it below to confirm your email is real:"
-                    )
-                    c_vc, c_vb = st.columns([2, 1.4], vertical_alignment="bottom")
-                    code_in = c_vc.text_input(
-                        "6-Digit Verification Code",
-                        placeholder="123456",
-                        max_chars=6,
-                        key="auth_only_email_verify_code",
-                    )
-                    if c_vb.button("✅ Verify Email", type="primary", key="auth_confirm_only_email_code", width="stretch"):
-                        entered = (code_in or "").strip()
-                        if not entered:
-                            st.error("Please enter the 6-digit code from your email.")
-                        elif verify_otp(pending_email, "email_real_test", entered):
-                            db.set_setting("verified_email", pending_email, user_id=1)
-                            st.session_state.pop("email_verify_pending", None)
-                            st.success(f"🎉 **{pending_email}** is verified! Real emails are now working.")
-                            st.toast("Email verified!", icon="✅")
-                        else:
-                            st.error("❌ Invalid or expired code. Check your inbox or send a new code.")
-
-                    if st.button("Cancel", key="auth_cancel_only_email_verify", width="stretch"):
-                        st.session_state.pop("email_verify_pending", None)
-                        st.rerun()
+            _render_email_verify_expander("signup")
 
         # Tab 3: Forgot Password (GitHub-style 2-Step Flow)
         with tab_forgot:
