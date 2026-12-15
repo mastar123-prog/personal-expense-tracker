@@ -1390,25 +1390,29 @@ def render_auth_page() -> None:
     """Render the clean, themeable Mint-inspired Sign In, Create Account, Forgot Password, and OTP portal."""
     from themes import THEMES
 
-    theme_order = ["Mint", "Light", "Dream", "Aurora", "Ocean", "Sunset", "Midnight", "Dark"]
+    theme_order = ["Sunset", "Midnight", "Aurora", "Ocean", "Dream", "Mint", "Light", "Dark"]
     available_themes = [t for t in theme_order if t in THEMES]
-    active_theme = st.session_state.get("auth_theme", "Mint")
+    active_theme = st.session_state.get("auth_theme", "Sunset")
     if active_theme not in available_themes:
-        active_theme = "Mint"
+        active_theme = "Sunset"
 
     css, p = _build_auth_css(active_theme)
     st.markdown(css, unsafe_allow_html=True)
 
-    # Clean, flat Mint-style typographic wordmark for Lumen using the active theme accent
+    t_obj = THEMES.get(active_theme, THEMES["Sunset"])
+    star_main = p["primary"]
+    star_inner = t_obj.get("accent2", p["primary"])
+
+    # Clean, flat typographic wordmark for Lumen with a retextured star icon
     st.markdown(
         f"""
         <div style="text-align:center;margin:0 0 22px;">
-          <div style="display:inline-flex;align-items:center;gap:8px;justify-content:center;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M4 19C4 10.5 9.5 4 20 4C20 14.5 13.5 20 5 20C4.4 20 4 19.6 4 19Z" fill="{p['primary']}"/>
-              <path d="M5 19L15 9" stroke="{p['primary_text']}" stroke-width="1.8" stroke-linecap="round"/>
+          <div style="display:inline-flex;align-items:center;gap:9px;justify-content:center;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M12 2L14.9 8.6L22 9.3L16.6 14L18.2 21L12 17.3L5.8 21L7.4 14L2 9.3L9.1 8.6L12 2Z" fill="{star_main}"/>
+              <path d="M12 6.2L13.5 9.8L17.4 10.2L14.4 12.7L15.3 16.5L12 14.5L8.7 16.5L9.6 12.7L6.6 10.2L10.5 9.8L12 6.2Z" fill="{star_inner}" opacity="0.55"/>
             </svg>
-            <span style="font-size:2rem;font-weight:700;letter-spacing:-0.035em;color:{p['text']};line-height:1;">lumen</span>
+            <span style="font-size:2rem;font-weight:700;letter-spacing:-0.03em;color:{p['text']};line-height:1;">Lumen</span>
           </div>
           <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:0.78rem;font-weight:500;color:{p['muted']};letter-spacing:0.01em;">
             <span>Spending</span>

@@ -107,7 +107,7 @@ THEMES: dict[str, dict] = {
     },
 }
 
-DEFAULT_THEME = "Midnight"
+DEFAULT_THEME = "Sunset"
 
 
 def get_theme(name: str | None) -> dict:
