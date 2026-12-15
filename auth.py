@@ -1281,7 +1281,7 @@ button[data-testid="stBaseButton-tertiary"]:hover p {{
     27%, 100% {{ opacity: 0; transform: scale(0.92); }}
 }}
 .lm-const-g {{
-    transform-origin: 18px 18px;
+    transform-origin: 22px 22px;
     opacity: 0;
     animation: lm-const-cycle 16s ease-in-out infinite;
 }}
@@ -1423,60 +1423,79 @@ def render_auth_page() -> None:
         f"""
         <div style="text-align:center;margin:0 0 22px;">
           <div style="display:inline-flex;align-items:center;gap:10px;justify-content:center;">
-            <svg width="34" height="34" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Taurus, Big Dipper, Orion, and Hydra constellations">
+            <svg width="42" height="42" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Taurus, Big Dipper, Orion, and Hydra constellations">
               <!-- 1: Taurus (The Bull) -->
               <g class="lm-const-g lm-const-1">
                 <title>Taurus</title>
-                <polyline points="7,5 12,12 15,19 18,25 21,19 23,12 29,5" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
-                <line x1="18" y1="25" x2="24" y2="30" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.55"/>
-                <circle cx="7" cy="5" r="1.7" fill="{star_main}"/>
-                <circle cx="12" cy="12" r="1.5" fill="{star_main}"/>
-                <circle cx="15" cy="19" r="2.2" fill="{star_inner}"/>
-                <circle cx="18" cy="25" r="1.6" fill="{star_main}"/>
-                <circle cx="21" cy="19" r="1.5" fill="{star_main}"/>
-                <circle cx="23" cy="12" r="1.5" fill="{star_main}"/>
-                <circle cx="29" cy="5" r="1.7" fill="{star_main}"/>
-                <circle cx="24" cy="30" r="1.5" fill="{star_main}"/>
+                <polyline points="8,3 16,17 17.5,19.5 19,21.5 20,18.5 20.5,16 17,2" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+                <polyline points="20.5,16 27.5,17.5 34,19" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
+                <polyline points="19,21.5 21,28.5 27.5,39.5" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
+                <circle cx="8" cy="3" r="1.5" fill="{star_main}"/>
+                <circle cx="17" cy="2" r="1.4" fill="{star_main}"/>
+                <circle cx="16" cy="17" r="2.2" fill="{star_inner}"/>
+                <circle cx="17.5" cy="19.5" r="1.3" fill="{star_main}"/>
+                <circle cx="19" cy="21.5" r="1.5" fill="{star_main}"/>
+                <circle cx="20.5" cy="16" r="1.5" fill="{star_main}"/>
+                <circle cx="27.5" cy="17.5" r="1.3" fill="{star_main}"/>
+                <circle cx="34" cy="19" r="1.8" fill="{star_inner}"/>
+                <circle cx="21" cy="28.5" r="1.4" fill="{star_main}"/>
+                <circle cx="27.5" cy="39.5" r="1.5" fill="{star_main}"/>
               </g>
-              <!-- 2: Big Dipper -->
+              <!-- 2: Big Dipper (Ursa Major) -->
               <g class="lm-const-g lm-const-2">
                 <title>Big Dipper</title>
-                <polyline points="4,15 10,12 15,14 20,18 21,26 30,27 31,17 20,18" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
-                <circle cx="4" cy="15" r="1.6" fill="{star_main}"/>
-                <circle cx="10" cy="12" r="1.6" fill="{star_main}"/>
-                <circle cx="15" cy="14" r="1.7" fill="{star_main}"/>
-                <circle cx="20" cy="18" r="1.5" fill="{star_main}"/>
-                <circle cx="21" cy="26" r="1.6" fill="{star_main}"/>
-                <circle cx="30" cy="27" r="1.7" fill="{star_main}"/>
-                <circle cx="31" cy="17" r="2.2" fill="{star_inner}"/>
+                <polyline points="4,10 11,13 16,20 20,26 19,34 31,38 35,29 20,26" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+                <line x1="35" y1="29" x2="40" y2="21.5" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
+                <circle cx="4" cy="10" r="1.8" fill="{star_main}"/>
+                <circle cx="11" cy="13" r="1.7" fill="{star_main}"/>
+                <circle cx="16" cy="20" r="1.9" fill="{star_inner}"/>
+                <circle cx="20" cy="26" r="1.6" fill="{star_main}"/>
+                <circle cx="19" cy="34" r="1.6" fill="{star_main}"/>
+                <circle cx="31" cy="38" r="1.8" fill="{star_main}"/>
+                <circle cx="35" cy="29" r="2.1" fill="{star_inner}"/>
+                <circle cx="40" cy="21.5" r="1.5" fill="{star_main}"/>
               </g>
-              <!-- 3: Orion -->
+              <!-- 3: Orion (The Hunter) -->
               <g class="lm-const-g lm-const-3">
                 <title>Orion</title>
-                <polygon points="10,7 25,8 22,19 26,28 11,29 14,17" stroke="{star_main}" stroke-width="1.35" stroke-linejoin="round" opacity="0.55"/>
-                <line x1="14" y1="17" x2="22" y2="19" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.7"/>
-                <circle cx="10" cy="7" r="2.2" fill="{star_inner}"/>
-                <circle cx="25" cy="8" r="1.6" fill="{star_main}"/>
-                <circle cx="14" cy="17" r="1.6" fill="{star_main}"/>
-                <circle cx="18" cy="18" r="1.7" fill="{star_main}"/>
-                <circle cx="22" cy="19" r="1.6" fill="{star_main}"/>
-                <circle cx="11" cy="29" r="1.5" fill="{star_main}"/>
-                <circle cx="26" cy="28" r="2.1" fill="{star_inner}"/>
+                <polyline points="5,5 10,15 17,13 21,19 19,26 24,36 11,39 15,28 10,15" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+                <line x1="15" y1="28" x2="19" y2="26" stroke="{star_main}" stroke-width="1.4" stroke-linecap="round" opacity="0.75"/>
+                <line x1="21" y1="19" x2="32" y2="19.5" stroke="{star_main}" stroke-width="1.25" stroke-linecap="round" opacity="0.55"/>
+                <polyline points="30,12 32,16 32,19.5 29,25.5" stroke="{star_main}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+                <circle cx="5" cy="5" r="1.5" fill="{star_main}"/>
+                <circle cx="10" cy="15" r="2.3" fill="{star_inner}"/>
+                <circle cx="17" cy="13" r="1.5" fill="{star_main}"/>
+                <circle cx="21" cy="19" r="1.6" fill="{star_main}"/>
+                <circle cx="15" cy="28" r="1.6" fill="{star_main}"/>
+                <circle cx="17" cy="27" r="1.6" fill="{star_main}"/>
+                <circle cx="19" cy="26" r="1.6" fill="{star_main}"/>
+                <circle cx="11" cy="39" r="1.6" fill="{star_main}"/>
+                <circle cx="24" cy="36" r="2.2" fill="{star_inner}"/>
+                <circle cx="30" cy="12" r="1.3" fill="{star_main}"/>
+                <circle cx="32" cy="16" r="1.3" fill="{star_main}"/>
+                <circle cx="32" cy="19.5" r="1.5" fill="{star_main}"/>
+                <circle cx="29" cy="25.5" r="1.3" fill="{star_main}"/>
               </g>
               <!-- 4: Hydra -->
               <g class="lm-const-g lm-const-4">
                 <title>Hydra</title>
-                <polygon points="5,12 9,8 13,11 9,15" stroke="{star_main}" stroke-width="1.35" stroke-linejoin="round" opacity="0.55"/>
-                <polyline points="9,15 13,21 19,19 23,25 28,22 32,28" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
-                <circle cx="5" cy="12" r="1.4" fill="{star_main}"/>
-                <circle cx="9" cy="8" r="1.5" fill="{star_main}"/>
-                <circle cx="13" cy="11" r="1.4" fill="{star_main}"/>
-                <circle cx="9" cy="15" r="1.5" fill="{star_main}"/>
-                <circle cx="13" cy="21" r="2.2" fill="{star_inner}"/>
-                <circle cx="19" cy="19" r="1.5" fill="{star_main}"/>
-                <circle cx="23" cy="25" r="1.5" fill="{star_main}"/>
-                <circle cx="28" cy="22" r="1.5" fill="{star_main}"/>
-                <circle cx="32" cy="28" r="1.6" fill="{star_main}"/>
+                <polyline points="3,34 8,31.5 13,27 21,35 23,33.5 25,25.5 27,20.5 29.5,21.5 31,18.5 33,20.5 36,16.5 34.5,11 37.5,9 39.5,7 41,7 42,8.5 41,10 39.5,9 39.5,7" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+                <circle cx="3" cy="34" r="1.6" fill="{star_main}"/>
+                <circle cx="8" cy="31.5" r="1.5" fill="{star_main}"/>
+                <circle cx="13" cy="27" r="1.7" fill="{star_main}"/>
+                <circle cx="21" cy="35" r="1.6" fill="{star_main}"/>
+                <circle cx="23" cy="33.5" r="1.5" fill="{star_main}"/>
+                <circle cx="25" cy="25.5" r="2.0" fill="{star_inner}"/>
+                <circle cx="27" cy="20.5" r="1.6" fill="{star_main}"/>
+                <circle cx="29.5" cy="21.5" r="1.5" fill="{star_main}"/>
+                <circle cx="31" cy="18.5" r="1.6" fill="{star_main}"/>
+                <circle cx="33" cy="20.5" r="1.5" fill="{star_main}"/>
+                <circle cx="36" cy="16.5" r="1.6" fill="{star_main}"/>
+                <circle cx="34.5" cy="11" r="1.6" fill="{star_main}"/>
+                <circle cx="37.5" cy="9" r="1.5" fill="{star_main}"/>
+                <circle cx="39.5" cy="7" r="1.5" fill="{star_inner}"/>
+                <circle cx="42" cy="8.5" r="1.5" fill="{star_main}"/>
+                <circle cx="41" cy="10" r="1.4" fill="{star_main}"/>
               </g>
             </svg>
             <span style="font-size:2rem;font-weight:700;letter-spacing:-0.03em;color:{p['text']};line-height:1;">Lumen</span>
