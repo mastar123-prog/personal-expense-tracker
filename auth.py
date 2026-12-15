@@ -1028,8 +1028,15 @@ section.main {{
     letter-spacing: -0.005em !important;
 }}
 
-.stApp p, .stApp span, .stApp div {{
+.stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp label, .stApp input, .stApp button {{
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+}}
+
+/* Preserve Streamlit Material Symbols icons (expander chevrons, password toggle, etc.) */
+[data-testid="stIconMaterial"],
+.material-symbols-rounded,
+span[translate="no"] {{
+    font-family: 'Material Symbols Rounded' !important;
 }}
 
 /* Clean text inputs & selectboxes */
@@ -1169,13 +1176,13 @@ button[data-testid="stBaseButton-tertiary"]:hover p {{
 }}
 
 [data-testid="stExpander"] summary,
-[data-testid="stExpander"] summary p,
-[data-testid="stExpander"] summary span {{
+[data-testid="stExpander"] summary p {{
     color: {p["text"]} !important;
     font-weight: 500 !important;
     font-size: 0.88rem !important;
 }}
 
+[data-testid="stExpander"] summary [data-testid="stIconMaterial"],
 [data-testid="stExpander"] summary svg {{
     fill: {p["muted"]} !important;
     color: {p["muted"]} !important;
