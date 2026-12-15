@@ -1148,6 +1148,50 @@ button[data-testid="stBaseButton-tertiary"]:hover p {
     height: 1px;
     background: #E5E7EB;
 }
+
+/* Mint-style checkbox */
+[data-testid="stCheckbox"] label p {
+    color: #4A5568 !important;
+    font-size: 0.86rem !important;
+    font-weight: 400 !important;
+}
+
+[data-testid="stCheckbox"] input:checked + div {
+    background-color: #00A651 !important;
+    border-color: #00A651 !important;
+}
+
+.lm-mint-legal {
+    margin: 14px 0 0;
+    text-align: center;
+    font-size: 0.75rem;
+    color: #6B7280;
+    line-height: 1.5;
+}
+
+.lm-mint-legal span {
+    color: #00823F;
+    font-weight: 500;
+}
+
+.lm-mint-footer {
+    text-align: center;
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid #E5E7EB;
+    font-size: 0.76rem;
+    color: #6B7280;
+    line-height: 1.65;
+}
+
+.lm-mint-footer-links {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    margin-bottom: 6px;
+    color: #4A5568;
+    font-weight: 500;
+}
 </style>
 """
 
@@ -1263,15 +1307,27 @@ def render_auth_page() -> None:
     """Render the clean, bright Mint-inspired Sign In, Create Account, Forgot Password, and OTP portal."""
     st.markdown(_MINT_AUTH_CSS, unsafe_allow_html=True)
 
-    # Clean, flat typographic wordmark for Lumen with a single subtle emerald green accent mark
+    # Clean, flat Mint-style typographic wordmark for Lumen with a single subtle emerald green leaf accent
     st.markdown(
         """
-        <div style="text-align:center;margin:0 0 26px;">
-          <div style="display:inline-flex;align-items:center;gap:9px;justify-content:center;">
-            <span style="display:inline-block;width:11px;height:11px;border-radius:3px 3px 3px 0;background:#00A651;"></span>
-            <span style="font-size:1.9rem;font-weight:700;letter-spacing:-0.03em;color:#1A1A1A;line-height:1;">Lumen</span>
+        <div style="text-align:center;margin:0 0 22px;">
+          <div style="display:inline-flex;align-items:center;gap:8px;justify-content:center;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M4 19C4 10.5 9.5 4 20 4C20 14.5 13.5 20 5 20C4.4 20 4 19.6 4 19Z" fill="#00A651"/>
+              <path d="M5 19L15 9" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span style="font-size:2rem;font-weight:700;letter-spacing:-0.035em;color:#1A1A1A;line-height:1;">lumen</span>
           </div>
-          <p style="margin:10px auto 0;font-size:0.94rem;color:#4A5568;line-height:1.45;max-width:360px;">
+          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:0.78rem;font-weight:500;color:#4A5568;letter-spacing:0.01em;">
+            <span>Spending</span>
+            <span style="color:#00A651;">&bull;</span>
+            <span>Budgets</span>
+            <span style="color:#00A651;">&bull;</span>
+            <span>Goals</span>
+            <span style="color:#00A651;">&bull;</span>
+            <span>Insights</span>
+          </div>
+          <p style="margin:10px auto 0;font-size:0.9rem;color:#4A5568;line-height:1.45;max-width:350px;">
             Track your spending and manage your monthly budget in one place.
           </p>
         </div>
@@ -1285,14 +1341,22 @@ def render_auth_page() -> None:
     if view == "signin":
         with st.form("login_form", border=True):
             st.markdown(
-                "<h2 style='margin:0 0 4px;font-size:1.3rem;font-weight:600;color:#1A1A1A;'>Sign in to Lumen</h2>"
-                "<p style='margin:0 0 20px;font-size:0.86rem;color:#4A5568;'>Enter your email address and password to continue.</p>",
+                "<h2 style='margin:0 0 4px;text-align:center;font-size:1.38rem;font-weight:600;color:#1A1A1A;letter-spacing:-0.015em;'>Sign in to Lumen</h2>"
+                "<p style='margin:0 0 22px;text-align:center;font-size:0.86rem;color:#4A5568;'>One account for everything in your personal ledger.</p>",
                 unsafe_allow_html=True,
             )
             ident = st.text_input("Email address", placeholder="name@example.com")
             pwd = st.text_input("Password", type="password", placeholder="Enter your password")
+            st.checkbox("Remember me", value=True, key="login_remember_me")
             err_slot = st.empty()
             submitted = st.form_submit_button("Sign In", type="primary", width="stretch")
+
+            st.markdown(
+                "<p class='lm-mint-legal'>"
+                "By selecting Sign In, you agree to our <span>Terms</span> and have read and acknowledge our <span>Privacy Statement</span>."
+                "</p>",
+                unsafe_allow_html=True,
+            )
 
             if submitted:
                 clean_ident = (ident or "").strip()
@@ -1753,8 +1817,15 @@ def render_auth_page() -> None:
             _set_auth_view("signin")
 
     st.markdown(
-        "<div style='text-align:center;margin-top:24px;font-size:0.78rem;color:#6B7280;'>"
-        "Lumen Personal Finance &middot; Private local ledger"
-        "</div>",
+        """
+        <div class="lm-mint-footer">
+          <div class="lm-mint-footer-links">
+            <span>Legal</span>
+            <span>Privacy</span>
+            <span>Security</span>
+          </div>
+          <div>&copy; 2026 Lumen Personal Finance. All rights reserved. Private local ledger.</div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
