@@ -31,13 +31,7 @@ db.init_db()
 # Check authentication state
 user = auth.get_current_user()
 
-# If user is not authenticated, render the clean Mint-style light login portal
-# without injecting the dark app theme, sidebar, or logo.
-if not user:
-    auth.render_auth_page()
-    st.stop()
-
-settings = db.get_settings(user_id=user["id"])
+settings = db.get_settings(user_id=user["id"] if user else 1)
 T = get_theme(settings.get("theme"))
 
 # Push the theme into Streamlit's native config only when theme actually changes (prevents double-rerun glitches)
@@ -73,6 +67,28 @@ def _on_dark_toggle() -> None:
     if target not in THEMES:
         target = "Midnight" if st.session_state["sb_dark"] else "Light"
     views.apply_theme(target)
+
+
+# If user is not authenticated, render login / signup portal
+if not user:
+    with st.sidebar:
+        st.session_state["sb_theme"] = T["name"]
+        st.selectbox("🎨 Theme", list(THEMES), key="sb_theme", on_change=_on_theme_select,
+                     format_func=lambda n: f"{THEMES[n]['emoji']}  {n}")
+        st.session_state["sb_dark"] = T["is_dark"]
+        st.toggle("🌙 Dark mode", key="sb_dark", on_change=_on_dark_toggle)
+
+        swatches = "".join(
+            f'<span title="{n}" style="display:inline-block;width:14px;height:14px;border-radius:50%;'
+            f'margin-right:6px;background:linear-gradient(135deg,{t["primary"]},{t["accent"]});'
+            f'box-shadow:0 0 0 2px {hex_to_rgba(T["text"], 0.6) if n == T["name"] else "transparent"}"></span>'
+            for n, t in THEMES.items())
+        html(f'<div style="margin-top:.4rem">{swatches}</div>'
+             f'<div class="lm-muted" style="font-size:.72rem;margin-top:1.2rem">'
+             f'Lumen · secure local personal ledger</div>')
+
+    auth.render_auth_page()
+    st.stop()
 
 # ----------------------------------------------------------------------------- authenticated setup
 if not st.session_state.get(f"_recurring_done_{user['id']}"):

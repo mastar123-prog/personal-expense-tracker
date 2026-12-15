@@ -857,13 +857,7 @@ def get_current_user() -> dict[str, Any] | None:
 
 
 def sign_in(user: dict[str, Any]) -> None:
-    """Store user in session state, apply any login-page theme choice, and reload."""
-    chosen = st.session_state.get("auth_theme")
-    if chosen and user and "id" in user:
-        try:
-            db.set_setting("theme", chosen, user_id=int(user["id"]))
-        except Exception:
-            pass
+    """Store user in session state and reload."""
     st.session_state["user"] = user
     st.rerun()
 
@@ -875,489 +869,38 @@ def sign_out() -> None:
     st.rerun()
 
 
-def _build_auth_css(theme_name: str) -> tuple[str, dict[str, str]]:
-    """Build Mint-structured login CSS adapted to any Lumen theme (default: Mint)."""
-    from themes import THEMES, hex_to_rgba
-
-    if theme_name == "Mint" or theme_name not in THEMES:
-        p = {
-            "name": "Mint",
-            "is_dark": False,
-            "page_bg": "#F4F5F8",
-            "card_bg": "#FFFFFF",
-            "card_border": "#E5E7EB",
-            "text": "#1A1A1A",
-            "title_color": "#1A1A1A",
-            "muted": "#4A5568",
-            "sub_muted": "#6B7280",
-            "primary": "#00A651",
-            "primary_hover": "#008F45",
-            "primary_active": "#007A3B",
-            "primary_btn_bg": "#00A651",
-            "primary_text": "#FFFFFF",
-            "link": "#00823F",
-            "input_bg": "#FFFFFF",
-            "input_border": "#D1D5DB",
-            "placeholder": "#9CA3AF",
-            "sec_bg": "#FFFFFF",
-            "sec_hover": "#F9FAFB",
-            "sec_border": "#D1D5DB",
-            "shadow": "0 2px 8px rgba(0, 0, 0, 0.06)",
-            "focus_ring": "rgba(0, 166, 81, 0.14)",
-            "err_bg": "#FEF2F2", "err_fg": "#B91C1C", "err_bd": "#FECACA",
-            "info_bg": "#EFF6FF", "info_fg": "#1E40AF", "info_bd": "#BFDBFE",
-            "ok_bg": "#ECFDF5", "ok_fg": "#065F46", "ok_bd": "#A7F3D0",
-        }
-    else:
-        t = THEMES[theme_name]
-        is_dark = t["base"] == "dark"
-        primary = t["primary"]
-        accent = t["accent"]
-        blobs = t.get("blobs", [primary, accent, t.get("accent2", primary)])
-        bg_glow = (
-            f"radial-gradient(circle at 14% 18%, {hex_to_rgba(blobs[0], 0.22)}, transparent 44%), "
-            f"radial-gradient(circle at 88% 22%, {hex_to_rgba(blobs[1], 0.20)}, transparent 46%), "
-            f"radial-gradient(circle at 65% 88%, {hex_to_rgba(blobs[2], 0.16)}, transparent 48%), "
-            f"{t['bg']}"
-        ) if is_dark else (
-            f"radial-gradient(circle at 14% 18%, {hex_to_rgba(blobs[0], 0.22)}, transparent 45%), "
-            f"radial-gradient(circle at 86% 24%, {hex_to_rgba(blobs[1], 0.18)}, transparent 45%), "
-            f"{t['bg']}"
-        )
-        p = {
-            "name": theme_name,
-            "is_dark": is_dark,
-            "page_bg": bg_glow,
-            "card_bg": t["surface"] if is_dark else "rgba(255, 255, 255, 0.88)",
-            "card_border": t["border"] if is_dark else "#E5E7EB",
-            "text": t["text"] if is_dark else "#1A1A1A",
-            "title_color": primary if is_dark else "#1A1A1A",
-            "muted": t["muted"] if is_dark else "#4A5568",
-            "sub_muted": t["muted"] if is_dark else "#6B7280",
-            "primary": primary,
-            "primary_hover": accent,
-            "primary_active": primary,
-            "primary_btn_bg": f"linear-gradient(90deg, {primary}, {accent})" if is_dark else primary,
-            "primary_text": "#1A0B16" if is_dark and primary in ("#FF8A5B", "#34D399", "#38BDF8") else "#FFFFFF",
-            "link": primary,
-            "input_bg": hex_to_rgba(t["bg"], 0.62) if is_dark else "#FFFFFF",
-            "input_border": hex_to_rgba(primary, 0.26) if is_dark else "#D1D5DB",
-            "placeholder": t["muted"] if is_dark else "#9CA3AF",
-            "sec_bg": hex_to_rgba(t["bg2"], 0.72) if is_dark else "#FFFFFF",
-            "sec_hover": t["bg2"] if is_dark else "#F9FAFB",
-            "sec_border": hex_to_rgba(primary, 0.28) if is_dark else "#D1D5DB",
-            "shadow": "0 12px 36px rgba(0, 0, 0, 0.34)" if is_dark else "0 2px 8px rgba(0, 0, 0, 0.06)",
-            "focus_ring": hex_to_rgba(primary, 0.22),
-            "err_bg": "rgba(239,68,68,0.14)" if is_dark else "#FEF2F2",
-            "err_fg": "#FCA5A5" if is_dark else "#B91C1C",
-            "err_bd": "rgba(239,68,68,0.35)" if is_dark else "#FECACA",
-            "info_bg": hex_to_rgba(primary, 0.12) if is_dark else "#EFF6FF",
-            "info_fg": t["text"] if is_dark else "#1E40AF",
-            "info_bd": hex_to_rgba(primary, 0.30) if is_dark else "#BFDBFE",
-            "ok_bg": "rgba(16,185,129,0.14)" if is_dark else "#ECFDF5",
-            "ok_fg": "#6EE7B7" if is_dark else "#065F46",
-            "ok_bd": "rgba(16,185,129,0.35)" if is_dark else "#A7F3D0",
-        }
-
-    css = f"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-/* Hide Streamlit top toolbar, Share/GitHub icons, hamburger menu, sidebar & collapsed arrow */
-header[data-testid="stHeader"],
-[data-testid="stToolbar"],
-[data-testid="stToolbarActions"],
-[data-testid="stAppDeployButton"],
-[data-testid="stDecoration"],
-[data-testid="stStatusWidget"],
-[data-testid="stSidebar"],
-[data-testid="stSidebarNav"],
-[data-testid="stSidebarCollapsedControl"],
-[data-testid="collapsedControl"],
-#MainMenu,
-footer {{
-    display: none !important;
-    visibility: hidden !important;
-}}
-
-/* Page canvas */
-html, body, .stApp,
-[data-testid="stAppViewContainer"],
-[data-testid="stMain"],
-section.main {{
-    background: {p["page_bg"]} !important;
-    color: {p["text"]} !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-}}
-
-/* Centered column proportions */
-[data-testid="stMainBlockContainer"],
-.block-container {{
-    max-width: 448px !important;
-    padding-top: 2.8rem !important;
-    padding-bottom: 3rem !important;
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
-    margin: 0 auto !important;
-}}
-
-/* Centered login card (OG glassmorphic feel on dark themes, crisp white on light themes) */
-[data-testid="stForm"] {{
-    background: {p["card_bg"]} !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
-    border: 1px solid {p["card_border"]} !important;
-    border-radius: 14px !important;
-    padding: 32px !important;
-    box-shadow: {p["shadow"]} !important;
-}}
-
-/* Headings & labels (never pure #000000) */
-.stApp h1, .stApp h2, .stApp h3, .stApp label,
-[data-testid="stWidgetLabel"] p {{
-    color: {p["text"]} !important;
-}}
-
-[data-testid="stWidgetLabel"] {{
-    margin-bottom: 4px !important;
-}}
-
-[data-testid="stWidgetLabel"] p {{
-    font-size: 0.875rem !important;
-    font-weight: 500 !important;
-    letter-spacing: -0.005em !important;
-}}
-
-.stApp p, .stApp h1, .stApp h2, .stApp h3, .stApp label, .stApp input, .stApp button {{
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-}}
-
-/* Preserve Streamlit Material Symbols icons (expander chevrons, password toggle, etc.) */
-[data-testid="stIconMaterial"],
-.material-symbols-rounded,
-span[translate="no"] {{
-    font-family: 'Material Symbols Rounded' !important;
-}}
-
-/* Clean text inputs & selectboxes */
-[data-testid="stTextInput"] input,
-[data-testid="stTextInput"] > div > div {{
-    background-color: {p["input_bg"]} !important;
-    color: {p["text"]} !important;
-    border-radius: 8px !important;
-}}
-
-[data-testid="stTextInput"] [data-baseweb="input"],
-[data-testid="stSelectbox"] [data-baseweb="select"] > div {{
-    background-color: {p["input_bg"]} !important;
-    border: 1px solid {p["input_border"]} !important;
-    border-radius: 8px !important;
-    min-height: 44px !important;
-    box-shadow: none !important;
-    color: {p["text"]} !important;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
-}}
-
-[data-testid="stSelectbox"] [data-baseweb="select"] span,
-[data-testid="stSelectbox"] [data-baseweb="select"] svg {{
-    color: {p["text"]} !important;
-    fill: {p["muted"]} !important;
-}}
-
-[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {{
-    border-color: {p["primary"]} !important;
-    box-shadow: 0 0 0 3px {p["focus_ring"]} !important;
-}}
-
-[data-testid="stTextInput"] input::placeholder {{
-    color: {p["placeholder"]} !important;
-}}
-
-[data-testid="stTextInput"] button {{
-    color: {p["muted"]} !important;
-    background: transparent !important;
-}}
-
-/* Primary Sign In / submit button */
-[data-testid="stFormSubmitButton"] button,
-button[kind="primary"],
-button[data-testid="stBaseButton-primary"],
-button[data-testid="stBaseButton-primaryFormSubmit"] {{
-    background: {p["primary_btn_bg"]} !important;
-    color: {p["primary_text"]} !important;
-    border: none !important;
-    border-radius: 9px !important;
-    font-weight: 600 !important;
-    font-size: 0.95rem !important;
-    min-height: 44px !important;
-    box-shadow: none !important;
-    transition: opacity 0.15s ease, transform 0.15s ease !important;
-}}
-
-[data-testid="stFormSubmitButton"] button p,
-button[kind="primary"] p,
-button[data-testid="stBaseButton-primary"] p,
-button[data-testid="stBaseButton-primaryFormSubmit"] p {{
-    color: {p["primary_text"]} !important;
-    font-weight: 600 !important;
-}}
-
-[data-testid="stFormSubmitButton"] button:hover,
-button[kind="primary"]:hover,
-button[data-testid="stBaseButton-primary"]:hover,
-button[data-testid="stBaseButton-primaryFormSubmit"]:hover {{
-    background: {p["primary_hover"]} !important;
-    background-color: {p["primary_hover"]} !important;
-    color: {p["primary_text"]} !important;
-}}
-
-[data-testid="stFormSubmitButton"] button:active,
-button[kind="primary"]:active {{
-    background: {p["primary_active"]} !important;
-    background-color: {p["primary_active"]} !important;
-}}
-
-/* Secondary buttons */
-button[kind="secondary"],
-button[data-testid="stBaseButton-secondary"] {{
-    background: {p["sec_bg"]} !important;
-    background-image: none !important;
-    color: {p["text"]} !important;
-    border: 1px solid {p["sec_border"]} !important;
-    border-radius: 8px !important;
-    font-weight: 500 !important;
-    font-size: 0.9rem !important;
-    min-height: 42px !important;
-    box-shadow: none !important;
-}}
-
-button[kind="secondary"] p,
-button[data-testid="stBaseButton-secondary"] p {{
-    color: {p["text"]} !important;
-}}
-
-button[kind="secondary"]:hover,
-button[data-testid="stBaseButton-secondary"]:hover {{
-    background: {p["sec_hover"]} !important;
-    border-color: {p["primary"]} !important;
-}}
-
-/* Plain text link buttons (tertiary) */
-button[kind="tertiary"],
-button[data-testid="stBaseButton-tertiary"] {{
-    background: transparent !important;
-    background-image: none !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 4px 6px !important;
-    min-height: 0 !important;
-    color: {p["link"]} !important;
-}}
-
-button[kind="tertiary"] p,
-button[data-testid="stBaseButton-tertiary"] p {{
-    color: {p["link"]} !important;
-    font-size: 0.875rem !important;
-    font-weight: 500 !important;
-}}
-
-button[kind="tertiary"]:hover p,
-button[data-testid="stBaseButton-tertiary"]:hover p {{
-    color: {p["primary"]} !important;
-    text-decoration: underline !important;
-}}
-
-/* Expander styling */
-[data-testid="stExpander"] {{
-    background: {p["card_bg"]} !important;
-    border: 1px solid {p["card_border"]} !important;
-    border-radius: 10px !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-}}
-
-[data-testid="stExpander"] summary,
-[data-testid="stExpander"] summary p {{
-    color: {p["text"]} !important;
-    font-weight: 500 !important;
-    font-size: 0.88rem !important;
-}}
-
-[data-testid="stExpander"] summary [data-testid="stIconMaterial"],
-[data-testid="stExpander"] summary svg {{
-    fill: {p["muted"]} !important;
-    color: {p["muted"]} !important;
-}}
-
-/* Alerts & inline validation */
-[data-testid="stAlert"] {{
-    border-radius: 8px !important;
-    font-size: 0.875rem !important;
-}}
-
-.lm-inline-err {{
-    color: {p["err_fg"]};
-    background: {p["err_bg"]};
-    border: 1px solid {p["err_bd"]};
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 0.86rem;
-    line-height: 1.4;
-    margin-bottom: 12px;
-}}
-
-.lm-inline-info {{
-    color: {p["info_fg"]};
-    background: {p["info_bg"]};
-    border: 1px solid {p["info_bd"]};
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 0.86rem;
-    line-height: 1.45;
-    margin-bottom: 12px;
-}}
-
-.lm-inline-ok {{
-    color: {p["ok_fg"]};
-    background: {p["ok_bg"]};
-    border: 1px solid {p["ok_bd"]};
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 0.86rem;
-    line-height: 1.45;
-    margin-bottom: 12px;
-}}
-
-.lm-auth-card-info {{
-    background: {p["card_bg"]};
-    border: 1px solid {p["card_border"]};
-    border-radius: 12px;
-    padding: 20px 24px;
-    box-shadow: {p["shadow"]};
-    margin-bottom: 14px;
-}}
-
-.lm-auth-divider {{
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 18px 0 14px;
-    color: {p["muted"]};
-    font-size: 0.82rem;
-}}
-
-.lm-auth-divider::before,
-.lm-auth-divider::after {{
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: {p["card_border"]};
-}}
-
-/* Mint-style checkbox */
-[data-testid="stCheckbox"] label p {{
-    color: {p["muted"]} !important;
-    font-size: 0.86rem !important;
-    font-weight: 400 !important;
-}}
-
-[data-testid="stCheckbox"] input:checked + div {{
-    background-color: {p["primary"]} !important;
-    border-color: {p["primary"]} !important;
-}}
-
-.lm-mint-legal {{
-    margin: 14px 0 0;
-    text-align: center;
-    font-size: 0.75rem;
-    color: {p["sub_muted"]};
-    line-height: 1.5;
-}}
-
-.lm-mint-legal span {{
-    color: {p["link"]};
-    font-weight: 500;
-}}
-
-.lm-mint-footer {{
-    text-align: center;
-    margin-top: 22px;
-    padding-top: 16px;
-    border-top: 1px solid {p["card_border"]};
-    font-size: 0.76rem;
-    color: {p["sub_muted"]};
-    line-height: 1.65;
-}}
-
-.lm-mint-footer-links {{
-    display: flex;
-    justify-content: center;
-    gap: 18px;
-    margin-bottom: 6px;
-    color: {p["muted"]};
-    font-weight: 500;
-}}
-
-@keyframes lm-const-cycle {{
-    0% {{ opacity: 0; transform: scale(0.92); }}
-    5%, 22% {{ opacity: 1; transform: scale(1); }}
-    27%, 100% {{ opacity: 0; transform: scale(0.92); }}
-}}
-.lm-const-g {{
-    transform-origin: 22px 22px;
-    opacity: 0;
-    animation: lm-const-cycle 16s ease-in-out infinite;
-}}
-.lm-const-1 {{ animation-delay: 0s; }}
-.lm-const-2 {{ animation-delay: 4s; }}
-.lm-const-3 {{ animation-delay: 8s; }}
-.lm-const-4 {{ animation-delay: 12s; }}
-</style>
-"""
-    return css, p
-
-
-def _set_auth_view(view_name: str) -> None:
-    st.session_state["auth_view"] = view_name
-    st.session_state.pop("login_trouble_email", None)
-    st.rerun()
-
-
 def _render_email_verify_expander(key_prefix: str) -> None:
     """Render the email-only real verification code dropdown (no password, port, or SMTP host)."""
-    with st.expander("Verify your email address"):
+    with st.expander("📧 Verify Your Email (Send Real Emails — Email Only!)"):
         st.markdown(
-            "<p style='color:#4A5568;font-size:0.85rem;margin:0 0 10px;line-height:1.45;'>"
-            "Enter your email address to receive a 6-digit verification code and confirm your inbox can receive messages."
-            "</p>",
-            unsafe_allow_html=True,
+            """
+            **Quick 2-Step Verification (just your email — no password, port, or server needed!):**
+            1. Enter your email address below and click **📧 Send Verification Code**.
+            2. Enter the 6-digit code sent to your inbox to confirm your email is real!
+            """
         )
         saved_verified = db.get_settings(user_id=1).get("verified_email", "").strip()
         if saved_verified:
-            st.markdown(
-                f"<div class='lm-inline-ok'>Verified email: <b>{saved_verified}</b></div>",
-                unsafe_allow_html=True,
-            )
+            st.success(f"✅ Verified email: **{saved_verified}**")
 
         only_email_in = st.text_input(
-            "Email address",
+            "Your Email",
             value=saved_verified,
-            placeholder="name@example.com",
+            placeholder="you@gmail.com",
             key=f"{key_prefix}_only_email_input",
         )
 
         if st.button(
-            "Send verification code",
+            "📧 Send Verification Code",
             type="primary",
             key=f"{key_prefix}_send_only_email_code",
             width="stretch",
         ):
             clean_test_email = (only_email_in or "").strip().lower()
-            if not clean_test_email:
-                st.markdown("<div class='lm-inline-err'>Please enter your email address.</div>", unsafe_allow_html=True)
-            elif "@" not in clean_test_email or "." not in clean_test_email.split("@", 1)[-1]:
-                st.markdown("<div class='lm-inline-err'>Please enter a valid email address.</div>", unsafe_allow_html=True)
+            if not clean_test_email or "@" not in clean_test_email:
+                st.error("Please enter a valid email address.")
             else:
-                with st.spinner(f"Sending verification code to {clean_test_email}..."):
+                with st.spinner(f"Sending 6-digit verification code to {clean_test_email}..."):
                     test_code = create_otp(clean_test_email, "email_real_test", validity_minutes=15)
                     ok_send, msg_send = send_auth_email(
                         clean_test_email,
@@ -1368,400 +911,299 @@ def _render_email_verify_expander(key_prefix: str) -> None:
                 if ok_send:
                     st.session_state["email_verify_pending"] = clean_test_email
                     st.session_state.pop("email_verify_activation_needed", None)
+                    st.toast("6-digit verification code sent! Check your inbox.", icon="📧")
                     st.rerun()
                 elif "activat" in msg_send.lower():
                     st.session_state["email_verify_activation_needed"] = clean_test_email
                     st.session_state.pop("email_verify_pending", None)
                     st.rerun()
                 else:
-                    st.markdown(f"<div class='lm-inline-err'>{msg_send}</div>", unsafe_allow_html=True)
+                    st.error(f"❌ {msg_send}")
 
         act_email = st.session_state.get("email_verify_activation_needed")
         if act_email:
-            st.markdown(
-                f"<div class='lm-inline-info'>One-time activation email sent to <b>{act_email}</b>. "
-                "Open your inbox, click <b>Activate Form</b>, then click <b>Send verification code</b> again.</div>",
-                unsafe_allow_html=True,
+            st.info(
+                f"📬 **One-time activation email sent to `{act_email}`!**\n\n"
+                "Open your inbox (or spam folder), click **Activate Form**, then click **📧 Send Verification Code** above to receive your 6-digit code."
             )
 
         pending_email = st.session_state.get("email_verify_pending")
         if pending_email:
-            st.markdown(
-                f"<div class='lm-inline-info'>We sent a 6-digit verification code to <b>{pending_email}</b>. "
-                "Enter it below to confirm your email address.</div>",
-                unsafe_allow_html=True,
+            st.info(
+                f"📬 We sent a 6-digit verification code to **{pending_email}**. "
+                "Enter it below to confirm your email is real:"
             )
-            c_vc, c_vb = st.columns([2, 1.3], vertical_alignment="bottom")
+            c_vc, c_vb = st.columns([2, 1.4], vertical_alignment="bottom")
             code_in = c_vc.text_input(
-                "Verification code",
+                "6-Digit Verification Code",
                 placeholder="123456",
                 max_chars=6,
                 key=f"{key_prefix}_only_email_verify_code",
             )
             if c_vb.button(
-                "Verify",
+                "✅ Verify Email",
                 type="primary",
                 key=f"{key_prefix}_confirm_only_email_code",
                 width="stretch",
             ):
                 entered = (code_in or "").strip()
                 if not entered:
-                    st.markdown("<div class='lm-inline-err'>Please enter the 6-digit code from your email.</div>", unsafe_allow_html=True)
+                    st.error("Please enter the 6-digit code from your email.")
                 elif verify_otp(pending_email, "email_real_test", entered):
                     db.set_setting("verified_email", pending_email, user_id=1)
                     st.session_state.pop("email_verify_pending", None)
-                    st.markdown(
-                        f"<div class='lm-inline-ok'><b>{pending_email}</b> is verified and ready for email delivery.</div>",
-                        unsafe_allow_html=True,
-                    )
+                    st.success(f"🎉 **{pending_email}** is verified! Real emails are now working.")
+                    st.toast("Email verified!", icon="✅")
                 else:
-                    st.markdown("<div class='lm-inline-err'>Invalid or expired code. Check your inbox or request a new code.</div>", unsafe_allow_html=True)
+                    st.error("❌ Invalid or expired code. Check your inbox or send a new code.")
 
-            if st.button("Cancel", key=f"{key_prefix}_cancel_only_email_verify", type="tertiary"):
+            if st.button("Cancel", key=f"{key_prefix}_cancel_only_email_verify", width="stretch"):
                 st.session_state.pop("email_verify_pending", None)
                 st.rerun()
 
 
 # ----------------------------------------------------------------------------- Auth Portal UI
 def render_auth_page() -> None:
-    """Render the clean, themeable Mint-inspired Sign In, Create Account, Forgot Password, and OTP portal."""
-    from themes import THEMES
+    """Render the GitHub-style sign in, sign up, forgot password, and email OTP portal."""
+    import ui
 
-    theme_order = ["Sunset", "Midnight", "Aurora", "Ocean", "Dream", "Mint", "Light", "Dark"]
-    available_themes = [t for t in theme_order if t in THEMES]
-    active_theme = st.session_state.get("auth_theme", "Sunset")
-    if active_theme not in available_themes:
-        active_theme = "Sunset"
-
-    css, p = _build_auth_css(active_theme)
-    st.markdown(css, unsafe_allow_html=True)
-
-    t_obj = THEMES.get(active_theme, THEMES["Sunset"])
-    star_main = p["primary"]
-    star_inner = t_obj.get("accent2", p["primary"])
-
-    # OG-inspired vertical stacked header: cycling constellation emblem above bold Lumen wordmark
     st.markdown(
-        f"""
-        <div style="text-align:center;margin:0 0 24px;">
-          <div style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px;">
-            <svg width="56" height="56" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Taurus, Big Dipper, Orion, and Hydra constellations">
-              <!-- 1: Taurus (The Bull) -->
-              <g class="lm-const-g lm-const-1">
-                <title>Taurus</title>
-                <polyline points="8,3 16,17 17.5,19.5 19,21.5 20,18.5 20.5,16 17,2" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-                <polyline points="20.5,16 27.5,17.5 34,19" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
-                <polyline points="19,21.5 21,28.5 27.5,39.5" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
-                <circle cx="8" cy="3" r="1.5" fill="{star_main}"/>
-                <circle cx="17" cy="2" r="1.4" fill="{star_main}"/>
-                <circle cx="16" cy="17" r="2.2" fill="{star_inner}"/>
-                <circle cx="17.5" cy="19.5" r="1.3" fill="{star_main}"/>
-                <circle cx="19" cy="21.5" r="1.5" fill="{star_main}"/>
-                <circle cx="20.5" cy="16" r="1.5" fill="{star_main}"/>
-                <circle cx="27.5" cy="17.5" r="1.3" fill="{star_main}"/>
-                <circle cx="34" cy="19" r="1.8" fill="{star_inner}"/>
-                <circle cx="21" cy="28.5" r="1.4" fill="{star_main}"/>
-                <circle cx="27.5" cy="39.5" r="1.5" fill="{star_main}"/>
-              </g>
-              <!-- 2: Big Dipper (Ursa Major) -->
-              <g class="lm-const-g lm-const-2">
-                <title>Big Dipper</title>
-                <polyline points="4,10 11,13 16,20 20,26 19,34 31,38 35,29 20,26" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-                <line x1="35" y1="29" x2="40" y2="21.5" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" opacity="0.6"/>
-                <circle cx="4" cy="10" r="1.8" fill="{star_main}"/>
-                <circle cx="11" cy="13" r="1.7" fill="{star_main}"/>
-                <circle cx="16" cy="20" r="1.9" fill="{star_inner}"/>
-                <circle cx="20" cy="26" r="1.6" fill="{star_main}"/>
-                <circle cx="19" cy="34" r="1.6" fill="{star_main}"/>
-                <circle cx="31" cy="38" r="1.8" fill="{star_main}"/>
-                <circle cx="35" cy="29" r="2.1" fill="{star_inner}"/>
-                <circle cx="40" cy="21.5" r="1.5" fill="{star_main}"/>
-              </g>
-              <!-- 3: Orion (The Hunter) -->
-              <g class="lm-const-g lm-const-3">
-                <title>Orion</title>
-                <polyline points="5,5 10,15 17,13 21,19 19,26 24,36 11,39 15,28 10,15" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-                <line x1="15" y1="28" x2="19" y2="26" stroke="{star_main}" stroke-width="1.4" stroke-linecap="round" opacity="0.75"/>
-                <line x1="21" y1="19" x2="32" y2="19.5" stroke="{star_main}" stroke-width="1.25" stroke-linecap="round" opacity="0.55"/>
-                <polyline points="30,12 32,16 32,19.5 29,25.5" stroke="{star_main}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
-                <circle cx="5" cy="5" r="1.5" fill="{star_main}"/>
-                <circle cx="10" cy="15" r="2.3" fill="{star_inner}"/>
-                <circle cx="17" cy="13" r="1.5" fill="{star_main}"/>
-                <circle cx="21" cy="19" r="1.6" fill="{star_main}"/>
-                <circle cx="15" cy="28" r="1.6" fill="{star_main}"/>
-                <circle cx="17" cy="27" r="1.6" fill="{star_main}"/>
-                <circle cx="19" cy="26" r="1.6" fill="{star_main}"/>
-                <circle cx="11" cy="39" r="1.6" fill="{star_main}"/>
-                <circle cx="24" cy="36" r="2.2" fill="{star_inner}"/>
-                <circle cx="30" cy="12" r="1.3" fill="{star_main}"/>
-                <circle cx="32" cy="16" r="1.3" fill="{star_main}"/>
-                <circle cx="32" cy="19.5" r="1.5" fill="{star_main}"/>
-                <circle cx="29" cy="25.5" r="1.3" fill="{star_main}"/>
-              </g>
-              <!-- 4: Hydra -->
-              <g class="lm-const-g lm-const-4">
-                <title>Hydra</title>
-                <polyline points="3,34 8,31.5 13,27 21,35 23,33.5 25,25.5 27,20.5 29.5,21.5 31,18.5 33,20.5 36,16.5 34.5,11 37.5,9 39.5,7 41,7 42,8.5 41,10 39.5,9 39.5,7" stroke="{star_main}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
-                <circle cx="3" cy="34" r="1.6" fill="{star_main}"/>
-                <circle cx="8" cy="31.5" r="1.5" fill="{star_main}"/>
-                <circle cx="13" cy="27" r="1.7" fill="{star_main}"/>
-                <circle cx="21" cy="35" r="1.6" fill="{star_main}"/>
-                <circle cx="23" cy="33.5" r="1.5" fill="{star_main}"/>
-                <circle cx="25" cy="25.5" r="2.0" fill="{star_inner}"/>
-                <circle cx="27" cy="20.5" r="1.6" fill="{star_main}"/>
-                <circle cx="29.5" cy="21.5" r="1.5" fill="{star_main}"/>
-                <circle cx="31" cy="18.5" r="1.6" fill="{star_main}"/>
-                <circle cx="33" cy="20.5" r="1.5" fill="{star_main}"/>
-                <circle cx="36" cy="16.5" r="1.6" fill="{star_main}"/>
-                <circle cx="34.5" cy="11" r="1.6" fill="{star_main}"/>
-                <circle cx="37.5" cy="9" r="1.5" fill="{star_main}"/>
-                <circle cx="39.5" cy="7" r="1.5" fill="{star_inner}"/>
-                <circle cx="42" cy="8.5" r="1.5" fill="{star_main}"/>
-                <circle cx="41" cy="10" r="1.4" fill="{star_main}"/>
-              </g>
-            </svg>
-          </div>
-          <h1 style="margin:0 0 6px;font-size:2.35rem;font-weight:700;letter-spacing:-0.03em;color:{p['title_color']};line-height:1.05;">Lumen</h1>
-          <p style="margin:0 auto;font-size:0.94rem;color:{p['muted']};line-height:1.45;max-width:360px;">
-            Track your spending and manage your monthly budget in one place.
-          </p>
-        </div>
-        """,
+        "<style>[data-testid='stHeaderActionElements'] { display: none; }</style>",
         unsafe_allow_html=True,
     )
 
-    view = st.session_state.get("auth_view", "signin")
+    _, col, _ = st.columns([1, 1.4, 1])
+    with col:
+        ui.html(
+            """
+            <div style="text-align:center;margin:1rem 0 1.6rem">
+              <div style="font-size:3.2rem;display:inline-block;animation:lm-float 4s ease-in-out infinite">✨</div>
+              <h1 class="lm-hero-title" style="font-size:2.35rem;margin:.3rem 0 .2rem">Lumen</h1>
+              <div class="lm-muted" style="font-size:1.02rem">Track your spending and manage your monthly budget in one place.</div>
+            </div>
+            """
+        )
 
-    # ------------------------------------------------------------------------- Sign In View
-    if view == "signin":
-        with st.form("login_form", border=True):
-            st.markdown(
-                f"<h2 style='margin:0 0 4px;text-align:center;font-size:1.38rem;font-weight:600;color:{p['text']};letter-spacing:-0.015em;'>Sign in to Lumen</h2>"
-                f"<p style='margin:0 0 22px;text-align:center;font-size:0.86rem;color:{p['muted']};'>One account for everything in your personal ledger.</p>",
-                unsafe_allow_html=True,
-            )
-            ident = st.text_input("Email address", placeholder="name@example.com")
-            pwd = st.text_input("Password", type="password", placeholder="Enter your password")
-            st.checkbox("Remember me", value=True, key="login_remember_me")
-            err_slot = st.empty()
-            submitted = st.form_submit_button("Sign In", type="primary", width="stretch")
+        tab_login, tab_signup, tab_forgot, tab_otp = st.tabs(
+            ["Sign In", "Create Account", "Forgot Password", "Email OTP"]
+        )
 
-            st.markdown(
-                "<p class='lm-mint-legal'>"
-                "By selecting Sign In, you agree to our <span>Terms</span> and have read and acknowledge our <span>Privacy Statement</span>."
-                "</p>",
-                unsafe_allow_html=True,
-            )
+        # Tab 1: Password Login
+        with tab_login:
+            with st.form("login_form", border=True):
+                st.markdown("**Sign in to Lumen**")
+                ident = st.text_input("Username or Email", placeholder="e.g. demo or you@email.com")
+                pwd = st.text_input("Password", type="password", placeholder="••••••••")
+                submitted = st.form_submit_button(
+                    "Sign In", type="primary", width="stretch"
+                )
 
-            if submitted:
-                clean_ident = (ident or "").strip()
-                if not clean_ident:
-                    err_slot.markdown(
-                        "<div class='lm-inline-err'>Please enter your email address.</div>",
-                        unsafe_allow_html=True,
-                    )
-                elif "@" in clean_ident and "." not in clean_ident.split("@", 1)[-1]:
-                    err_slot.markdown(
-                        "<div class='lm-inline-err'>Please enter a valid email address.</div>",
-                        unsafe_allow_html=True,
-                    )
-                elif not pwd:
-                    err_slot.markdown(
-                        "<div class='lm-inline-err'>Please enter your password.</div>",
-                        unsafe_allow_html=True,
-                    )
-                else:
-                    ok, msg, user = authenticate_user(clean_ident, pwd)
+                if submitted:
+                    ok, msg, user = authenticate_user(ident, pwd)
                     if ok and user:
+                        st.toast(msg, icon="🎉")
                         sign_in(user)
                     else:
-                        err_slot.markdown(
-                            f"<div class='lm-inline-err'>{msg}</div>",
-                            unsafe_allow_html=True,
-                        )
-                        if "@" in clean_ident:
-                            st.session_state["login_trouble_email"] = clean_ident.lower()
+                        st.error(msg)
+                        if "@" in ident:
+                            st.session_state["login_trouble_email"] = ident.strip().lower()
 
-        trouble_email = st.session_state.get("login_trouble_email")
-        if trouble_email:
+            trouble_email = st.session_state.get("login_trouble_email")
+            if trouble_email:
+                col_tr1, col_tr2 = st.columns(2)
+                with col_tr1:
+                    if st.button(f"📬 Send Code to {trouble_email}", width="stretch", key="btn_trouble_otp"):
+                        ok_otp, msg_otp = request_email_login_otp(trouble_email)
+                        if ok_otp:
+                            st.session_state["otp_target_email"] = trouble_email
+                            st.session_state.pop("login_trouble_email", None)
+                            st.toast("Sign-in code dispatched! Enter it on the 'Email OTP' tab.", icon="📬")
+                            st.rerun()
+                        else:
+                            st.error(msg_otp)
+                with col_tr2:
+                    if st.button("Dismiss", width="stretch", key="btn_trouble_dismiss"):
+                        st.session_state.pop("login_trouble_email", None)
+                        st.rerun()
+
             st.markdown(
-                f"<div class='lm-inline-info'>Having trouble signing in as <b>{trouble_email}</b>? "
-                "You can sign in with a one-time code instead.</div>",
+                "<div style='text-align:center;margin:.8rem 0 .4rem' class='lm-muted'>— or —</div>",
                 unsafe_allow_html=True,
             )
-            col_tr1, col_tr2 = st.columns([2, 1])
-            with col_tr1:
-                if st.button("Send one-time code", width="stretch", key="btn_trouble_otp"):
-                    ok_otp, msg_otp = request_email_login_otp(trouble_email)
-                    if ok_otp:
-                        st.session_state["otp_target_email"] = trouble_email
-                        st.session_state.pop("login_trouble_email", None)
-                        _set_auth_view("otp")
-                    else:
-                        st.markdown(f"<div class='lm-inline-err'>{msg_otp}</div>", unsafe_allow_html=True)
-            with col_tr2:
-                if st.button("Dismiss", width="stretch", key="btn_trouble_dismiss"):
-                    st.session_state.pop("login_trouble_email", None)
-                    st.rerun()
+            if st.button(
+                "⚡ Instant Demo Login (demo / demo123)",
+                width="stretch",
+                icon=":material/bolt:",
+                key="btn_demo_login",
+            ):
+                ok, msg, user = authenticate_user("demo", "demo123")
+                if ok and user:
+                    st.toast("Signed in as Demo Explorer!", icon="✨")
+                    sign_in(user)
+                else:
+                    st.error("Demo account could not be found.")
 
-        # Plain text links directly underneath the Sign In card
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-        l1, l2 = st.columns(2)
-        with l1:
-            if st.button("Create an account", type="tertiary", key="link_to_signup", width="stretch"):
-                _set_auth_view("signup")
-        with l2:
-            if st.button("Forgot password?", type="tertiary", key="link_to_forgot", width="stretch"):
-                _set_auth_view("forgot")
+            st.write("")
+            _render_email_verify_expander("login")
 
-        if st.button("Sign in with a one-time code", type="tertiary", key="link_to_otp", width="stretch"):
-            _set_auth_view("otp")
+        # Tab 2: Create Account (GitHub-style 2-Step Flow)
+        with tab_signup:
+            conflict_otp = st.session_state.get("conflict_otp_target")
+            conflict = st.session_state.get("signup_conflict")
+            verified_target = st.session_state.get("su_email_verified_target")
 
-        st.markdown("<div class='lm-auth-divider'>or</div>", unsafe_allow_html=True)
-
-        if st.button("Try demo account", width="stretch", key="btn_demo_login"):
-            ok, msg, user = authenticate_user("demo", "demo123")
-            if ok and user:
-                sign_in(user)
-            else:
-                st.markdown("<div class='lm-inline-err'>Demo account could not be found.</div>", unsafe_allow_html=True)
-
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-        _render_email_verify_expander("login")
-
-    # ------------------------------------------------------------------------- Create Account View
-    elif view == "signup":
-        conflict_otp = st.session_state.get("conflict_otp_target")
-        conflict = st.session_state.get("signup_conflict")
-        verified_target = st.session_state.get("su_email_verified_target")
-
-        if conflict_otp:
-            with st.form("conflict_otp_form", border=True):
+            if conflict_otp:
+                # Step: Instant Sign-in Launch Code
                 st.markdown(
-                    "<h2 style='margin:0 0 6px;font-size:1.25rem;font-weight:600;color:#1A1A1A;'>Enter your sign-in code</h2>"
-                    f"<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>We sent a 6-digit code to <b>{conflict_otp}</b>.</p>",
+                    f"""
+                    <div style="background:rgba(22, 27, 34, 0.85);border:1px solid rgba(48, 54, 61, 0.9);border-radius:12px;padding:20px;text-align:center;margin-bottom:14px;">
+                      <div style="font-size:2.2rem;margin-bottom:6px;">📬</div>
+                      <h3 style="margin:0 0 6px;color:#F0F6FC;font-size:1.35rem;font-weight:600;">Sign in with launch code</h3>
+                      <div style="font-size:0.9rem;color:#8B949E;line-height:1.45;">
+                        We sent a 6-digit sign-in code to <b style="color:#58A6FF;">{conflict_otp}</b>.<br>
+                        Enter the code below to access your account immediately.
+                      </div>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
-                c_otp_code = st.text_input("Verification code", placeholder="123456", max_chars=6)
-                err_slot = st.empty()
-                c_otp_sub = st.form_submit_button("Verify and Sign In", type="primary", width="stretch")
+
+                with st.form("conflict_otp_form", border=True):
+                    c_otp_code = st.text_input("6-Digit Sign-In Code", placeholder="123456", max_chars=6)
+                    c_otp_sub = st.form_submit_button("Verify & Sign In", type="primary", icon=":material/login:", width="stretch")
 
                 if c_otp_sub:
-                    if not (c_otp_code or "").strip():
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter the 6-digit code from your email.</div>", unsafe_allow_html=True)
+                    if not c_otp_code:
+                        st.error("Please enter the 6-digit code.")
                     else:
                         ok, msg, u = login_with_email_otp(conflict_otp, c_otp_code)
                         if ok and u:
                             st.session_state.pop("conflict_otp_target", None)
                             st.session_state.pop("signup_conflict", None)
+                            st.toast("Signed in successfully!", icon="🎉")
                             sign_in(u)
                         else:
-                            err_slot.markdown(f"<div class='lm-inline-err'>{msg}</div>", unsafe_allow_html=True)
+                            st.error(msg)
 
-            if st.button("Back to options", type="tertiary", key="btn_c_otp_back", width="stretch"):
-                st.session_state.pop("conflict_otp_target", None)
-                st.rerun()
-
-        elif conflict:
-            st.markdown(
-                f"""
-                <div class="lm-auth-card-info">
-                  <h3 style="margin:0 0 6px;color:#1A1A1A;font-size:1.15rem;font-weight:600;">Email already registered</h3>
-                  <p style="margin:0;font-size:0.88rem;color:#4A5568;line-height:1.5;">
-                    <b>{conflict['email']}</b> is already linked to account <b>@{conflict['existing_username']}</b>.
-                    Choose how you would like to continue:
-                  </p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            c_res1, c_res2 = st.columns(2)
-            with c_res1:
-                if st.button("Sign in with code", type="primary", width="stretch", key="btn_conflict_instant_login"):
-                    with st.spinner("Sending sign-in code to your email..."):
-                        code = create_otp(conflict["email"], "email_login", validity_minutes=15)
-                        ok_s, msg_s = send_auth_email(conflict["email"], "[Lumen] Sign-in verification code", code, "Sign-In")
-                    if ok_s:
-                        st.session_state["conflict_otp_target"] = conflict["email"]
-                        st.rerun()
-                    else:
-                        st.markdown(f"<div class='lm-inline-info'>{msg_s}</div>", unsafe_allow_html=True)
-
-            with c_res2:
-                if st.button("Replace existing account", width="stretch", key="btn_conflict_overwrite"):
-                    if conflict["existing_id"] == 1:
-                        st.markdown("<div class='lm-inline-err'>The default demo account cannot be replaced.</div>", unsafe_allow_html=True)
-                    else:
-                        with st.spinner("Sending verification code..."):
-                            code = create_otp(conflict["email"], "signup_verify", validity_minutes=15)
-                            ok_s, msg_s = send_auth_email(
-                                conflict["email"], "[Lumen] Confirm account replacement", code, "Account Verification"
-                            )
-                        if ok_s:
-                            st.session_state["su_email_verified_target"] = conflict["email"]
-                            st.session_state["su_cached_data"] = {
-                                "user": conflict["desired_username"],
-                                "email": conflict["email"],
-                                "name": conflict["desired_name"],
-                                "avatar": conflict["desired_avatar"],
-                                "pwd": conflict["desired_pwd"],
-                                "overwrite_id": conflict["existing_id"],
-                            }
-                            st.session_state.pop("signup_conflict", None)
-                            st.rerun()
-                        else:
-                            st.markdown(f"<div class='lm-inline-info'>{msg_s}</div>", unsafe_allow_html=True)
-
-            c_res3, c_res4 = st.columns(2)
-            with c_res3:
-                if st.button("Reset password", width="stretch", key="btn_conflict_reset"):
-                    with st.spinner("Sending password reset code..."):
-                        code = create_otp(conflict["email"], "reset_password", validity_minutes=15)
-                        ok_s, msg_s = send_auth_email(conflict["email"], "[Lumen] Password reset code", code, "Password Reset")
-                    if ok_s:
-                        st.session_state["fp_target_email"] = conflict["email"]
-                        st.session_state.pop("signup_conflict", None)
-                        _set_auth_view("forgot")
-                    else:
-                        st.markdown(f"<div class='lm-inline-info'>{msg_s}</div>", unsafe_allow_html=True)
-
-            with c_res4:
-                if st.button("Use another email", width="stretch", key="btn_conflict_cancel"):
-                    st.session_state.pop("signup_conflict", None)
+                if st.button("⬅️ Back to Options", width="stretch", key="btn_c_otp_back"):
+                    st.session_state.pop("conflict_otp_target", None)
                     st.rerun()
 
-        elif not verified_target:
-            with st.form("signup_details_form", border=True):
+            elif conflict:
+                # GitHub-style conflict resolution card
                 st.markdown(
-                    "<h2 style='margin:0 0 4px;font-size:1.3rem;font-weight:600;color:#1A1A1A;'>Create an account</h2>"
-                    "<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>We will send a 6-digit code to verify your email.</p>",
+                    f"""
+                    <div style="background:rgba(22, 27, 34, 0.9);border:1px solid rgba(248, 81, 73, 0.45);border-radius:12px;padding:20px;margin-bottom:16px;">
+                      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+                        <span style="font-size:1.8rem;">⚠️</span>
+                        <div>
+                          <h3 style="margin:0;color:#F85149;font-size:1.15rem;font-weight:600;">Email Already Registered</h3>
+                          <div style="font-size:0.88rem;color:#8B949E;margin-top:2px;">
+                            The email <b style="color:#58A6FF;">{conflict['email']}</b> is already linked to account <b>@{conflict['existing_username']}</b>.
+                          </div>
+                        </div>
+                      </div>
+                      <div style="font-size:0.88rem;color:#C9D1D9;margin-top:12px;line-height:1.45;">
+                        You don't have to get stuck in an error loop! Select an option below to proceed:
+                      </div>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
-                su_name = st.text_input("Full name", placeholder="Alex Morgan")
-                su_user = st.text_input("Username", placeholder="alex")
-                su_email = st.text_input("Email address", placeholder="name@example.com")
-                p1, p2 = st.columns(2)
-                su_pwd = p1.text_input("Password", type="password", placeholder="At least 6 characters")
-                su_cpwd = p2.text_input("Confirm password", type="password", placeholder="Re-enter password")
-                err_slot = st.empty()
 
-                send_submitted = st.form_submit_button("Continue", type="primary", width="stretch")
+                c_res1, c_res2 = st.columns(2)
+                with c_res1:
+                    if st.button("📬 Instant Code Sign-In", type="primary", width="stretch", key="btn_conflict_instant_login", help="Send a 6-digit launch code to sign in immediately"):
+                        with st.spinner("Sending sign-in code to your email..."):
+                            code = create_otp(conflict["email"], "email_login", validity_minutes=15)
+                            ok_s, msg_s = send_auth_email(conflict["email"], "[Lumen] Sign-in Launch Code", code, "Instant Sign-In")
+                        if ok_s:
+                            st.session_state["conflict_otp_target"] = conflict["email"]
+                            st.toast("Sign-in code sent to your inbox!", icon="📬")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_s}")
+
+                with c_res2:
+                    if st.button("🗑️ Overwrite & Register Fresh", width="stretch", key="btn_conflict_overwrite", help="Verify your email first, then replace the old account"):
+                        if conflict["existing_id"] == 1:
+                            st.error("The default demo account cannot be overwritten.")
+                        else:
+                            with st.spinner("Sending verification code to confirm overwrite..."):
+                                code = create_otp(conflict["email"], "signup_verify", validity_minutes=15)
+                                ok_s, msg_s = send_auth_email(
+                                    conflict["email"], "[Lumen] Confirm account overwrite", code, "Account Verification"
+                                )
+                            if ok_s:
+                                st.session_state["su_email_verified_target"] = conflict["email"]
+                                st.session_state["su_cached_data"] = {
+                                    "user": conflict["desired_username"],
+                                    "email": conflict["email"],
+                                    "name": conflict["desired_name"],
+                                    "avatar": conflict["desired_avatar"],
+                                    "pwd": conflict["desired_pwd"],
+                                    "overwrite_id": conflict["existing_id"],
+                                }
+                                st.session_state.pop("signup_conflict", None)
+                                st.toast("Verification code sent to your inbox!", icon="📧")
+                                st.rerun()
+                            else:
+                                st.warning(f"📬 {msg_s}")
+
+                c_res3, c_res4 = st.columns(2)
+                with c_res3:
+                    if st.button("🔑 Reset Password", width="stretch", key="btn_conflict_reset"):
+                        with st.spinner("Sending password reset code..."):
+                            code = create_otp(conflict["email"], "password_reset", validity_minutes=15)
+                            ok_s, msg_s = send_auth_email(conflict["email"], "[Lumen] Password Reset Code", code, "Password Reset")
+                        if ok_s:
+                            st.session_state["fp_target_email"] = conflict["email"]
+                            st.session_state.pop("signup_conflict", None)
+                            st.toast("Password reset code sent! Switch to the 'Forgot Password' tab to enter code.", icon="🔑")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_s}")
+
+                with c_res4:
+                    if st.button("✏️ Change Email / Details", width="stretch", key="btn_conflict_cancel"):
+                        st.session_state.pop("signup_conflict", None)
+                        st.rerun()
+
+            elif not verified_target:
+                # Step 1: Account Details
+                st.markdown("**Create your account** with GitHub-style email verification:")
+                with st.form("signup_details_form", border=True):
+                    c1, c2 = st.columns([3, 1])
+                    su_name = c1.text_input("Full Name", placeholder="e.g. Alex Morgan")
+                    su_avatar = c2.selectbox(
+                        "Avatar",
+                        ["👤", "✨", "🚀", "💎", "🦁", "🌸", "🥑", "🦊", "🌟", "🎯"],
+                    )
+                    su_user = st.text_input("Username", placeholder="e.g. alex")
+                    su_email = st.text_input("Email", placeholder="e.g. alex@example.com")
+                    p1, p2 = st.columns(2)
+                    su_pwd = p1.text_input("Password", type="password", placeholder="At least 6 chars")
+                    su_cpwd = p2.text_input("Confirm Password", type="password", placeholder="Re-enter password")
+
+                    send_submitted = st.form_submit_button(
+                        "Continue · Send Launch Code",
+                        type="primary",
+                        icon=":material/arrow_forward:",
+                        width="stretch",
+                    )
 
                 if send_submitted:
-                    clean_e = (su_email or "").strip().lower()
-                    clean_u = (su_user or "").strip().lower()
-                    if not clean_e:
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter your email address.</div>", unsafe_allow_html=True)
-                    elif "@" not in clean_e or "." not in clean_e.split("@", 1)[-1]:
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter a valid email address.</div>", unsafe_allow_html=True)
-                    elif not clean_u or len(clean_u) < 3:
-                        err_slot.markdown("<div class='lm-inline-err'>Username must be at least 3 characters.</div>", unsafe_allow_html=True)
+                    if not su_email or "@" not in su_email:
+                        st.error("Please enter a valid email address.")
+                    elif not su_user or len(su_user) < 3:
+                        st.error("Username must be at least 3 characters.")
                     elif not su_pwd or len(su_pwd) < 6:
-                        err_slot.markdown("<div class='lm-inline-err'>Password must be at least 6 characters.</div>", unsafe_allow_html=True)
+                        st.error("Password must be at least 6 characters.")
                     elif su_pwd != su_cpwd:
-                        err_slot.markdown("<div class='lm-inline-err'>Passwords do not match.</div>", unsafe_allow_html=True)
+                        st.error("Passwords do not match!")
                     else:
+                        clean_u = su_user.strip().lower()
+                        clean_e = su_email.strip().lower()
                         with db._conn() as con:
                             taken_email = con.execute(
                                 "SELECT id, username, email, password_hash, salt, full_name, avatar FROM users WHERE email = ?",
@@ -1773,8 +1215,10 @@ def render_auth_page() -> None:
                             ).fetchone()
 
                         if taken_email:
+                            # If password matches existing account, sign in immediately!
                             if verify_password(su_pwd, taken_email["password_hash"], taken_email["salt"]):
                                 user_obj = get_user_by_id(taken_email["id"])
+                                st.toast(f"Welcome back, {user_obj['full_name']}! Signed in to your account.", icon="🎉")
                                 sign_in(user_obj)
                             else:
                                 st.session_state["signup_conflict"] = {
@@ -1783,48 +1227,65 @@ def render_auth_page() -> None:
                                     "email": clean_e,
                                     "desired_username": clean_u,
                                     "desired_name": su_name,
-                                    "desired_avatar": "👤",
+                                    "desired_avatar": su_avatar,
                                     "desired_pwd": su_pwd,
                                 }
                                 st.rerun()
                         elif taken_user:
-                            err_slot.markdown(
-                                f"<div class='lm-inline-err'>Username '{clean_u}' is already taken. Try '{clean_u}_{secrets.randbelow(90) + 10}'.</div>",
-                                unsafe_allow_html=True,
-                            )
+                            st.error(f"Username '{clean_u}' is already taken. Try '{clean_u}_{secrets.randbelow(90) + 10}' or choose another.")
                         else:
-                            with st.spinner("Sending verification code..."):
+                            with st.spinner("Dispatching verification launch code..."):
                                 code = create_otp(clean_e, "signup_verify", validity_minutes=15)
-                                ok, info = send_auth_email(clean_e, "[Lumen] Verify your email address", code, "Account Verification")
+                                ok, info = send_auth_email(clean_e, "[Lumen] Please verify your email address", code, "Account Verification")
                             if ok:
                                 st.session_state["su_email_verified_target"] = clean_e
                                 st.session_state["su_cached_data"] = {
                                     "user": clean_u,
                                     "email": clean_e,
                                     "name": su_name,
-                                    "avatar": "👤",
+                                    "avatar": su_avatar,
                                     "pwd": su_pwd,
                                 }
+                                st.toast("Verification launch code dispatched!", icon="📧")
                                 st.rerun()
                             else:
-                                err_slot.markdown(f"<div class='lm-inline-err'>{info}</div>", unsafe_allow_html=True)
-        else:
-            with st.form("signup_confirm_form", border=True):
+                                st.error(f"❌ {info}")
+            else:
+                # Step 2: GitHub-style Verification Screen
                 st.markdown(
-                    "<h2 style='margin:0 0 6px;font-size:1.25rem;font-weight:600;color:#1A1A1A;'>Verify your email</h2>"
-                    f"<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>Enter the 6-digit code sent to <b>{verified_target}</b>.</p>",
+                    f"""
+                    <div style="background:rgba(22, 27, 34, 0.85);border:1px solid rgba(48, 54, 61, 0.9);border-radius:12px;padding:20px;text-align:center;margin-bottom:14px;">
+                      <div style="font-size:2.2rem;margin-bottom:6px;">🐙</div>
+                      <h3 style="margin:0 0 6px;color:#F0F6FC;font-size:1.35rem;font-weight:600;">Verify your email address</h3>
+                      <div style="font-size:0.9rem;color:#8B949E;line-height:1.45;">
+                        We sent a 6-digit launch code to <b style="color:#58A6FF;">{verified_target}</b>.<br>
+                        Enter the code below to complete registration.
+                      </div>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
-                su_code_input = st.text_input("Verification code", placeholder="123456", max_chars=6)
-                err_slot = st.empty()
-                confirm_submitted = st.form_submit_button("Verify and create account", type="primary", width="stretch")
+
+                with st.form("signup_confirm_form", border=True):
+                    su_code_input = st.text_input(
+                        "6-Digit Launch Code",
+                        placeholder="123456",
+                        max_chars=6,
+                        help="Enter the 6-digit verification code sent to your email inbox",
+                    )
+                    confirm_submitted = st.form_submit_button(
+                        "Verify & Activate Account",
+                        type="primary",
+                        icon=":material/verified_user:",
+                        width="stretch",
+                    )
 
                 if confirm_submitted:
                     code_to_check = (su_code_input or "").strip()
                     if not code_to_check:
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter the 6-digit code from your email.</div>", unsafe_allow_html=True)
+                        st.error("Please enter the 6-digit launch code from your email.")
                     elif not verify_otp(verified_target, "signup_verify", code_to_check):
-                        err_slot.markdown("<div class='lm-inline-err'>Invalid or expired verification code. Check your email and try again.</div>", unsafe_allow_html=True)
+                        st.error("Invalid or expired verification code. Please check your email and try again.")
                     else:
                         u_data = st.session_state.get("su_cached_data", {})
                         if u_data.get("overwrite_id"):
@@ -1837,217 +1298,168 @@ def render_auth_page() -> None:
                             u_data.get("avatar", "👤"),
                         )
                         if ok and new_user:
+                            st.toast("Email verified! Welcome to Lumen.", icon="🎉")
                             st.session_state.pop("su_email_verified_target", None)
                             st.session_state.pop("su_cached_data", None)
                             sign_in(new_user)
                         else:
-                            err_slot.markdown(f"<div class='lm-inline-err'>{msg}</div>", unsafe_allow_html=True)
+                            st.error(msg)
 
-            c_resend, c_back = st.columns(2)
-            with c_resend:
-                if st.button("Resend code", width="stretch", key="su_resend_btn"):
-                    with st.spinner("Resending verification code..."):
-                        new_code = create_otp(verified_target, "signup_verify", validity_minutes=15)
-                        ok_r, msg_r = send_auth_email(verified_target, "[Lumen] Verify your email address", new_code, "Account Verification")
-                    if ok_r:
-                        st.markdown("<div class='lm-inline-ok'>A new verification code has been sent to your email.</div>", unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"<div class='lm-inline-info'>{msg_r}</div>", unsafe_allow_html=True)
-            with c_back:
-                if st.button("Change email", width="stretch", key="su_back_edit_btn"):
-                    st.session_state.pop("su_email_verified_target", None)
-                    st.rerun()
-
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-        if st.button("Already have an account? Sign in", type="tertiary", key="link_signup_to_signin", width="stretch"):
-            _set_auth_view("signin")
-
-    # ------------------------------------------------------------------------- Forgot Password View
-    elif view == "forgot":
-        fp_target = st.session_state.get("fp_target_email")
-
-        if not fp_target:
-            with st.form("fp_request_form", border=True):
-                st.markdown(
-                    "<h2 style='margin:0 0 4px;font-size:1.3rem;font-weight:600;color:#1A1A1A;'>Reset your password</h2>"
-                    "<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>Enter your email address and we will send a 6-digit reset code.</p>",
-                    unsafe_allow_html=True,
-                )
-                reset_ident = st.text_input("Email address", placeholder="name@example.com")
-                err_slot = st.empty()
-                req_btn = st.form_submit_button("Send reset code", type="primary", width="stretch")
-
-                if req_btn:
-                    clean_ri = (reset_ident or "").strip()
-                    if not clean_ri:
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter your email address.</div>", unsafe_allow_html=True)
-                    else:
-                        with st.spinner("Sending reset code..."):
-                            ok, msg, email_found = request_password_reset(clean_ri)
-                        if ok and email_found:
-                            st.session_state["fp_target_email"] = email_found
+                c_resend, c_back = st.columns(2)
+                with c_resend:
+                    if st.button("🔄 Resend Email", width="stretch", key="su_resend_btn"):
+                        with st.spinner("Resending verification code..."):
+                            new_code = create_otp(verified_target, "signup_verify", validity_minutes=15)
+                            ok_r, msg_r = send_auth_email(verified_target, "[Lumen] Please verify your email address", new_code, "Account Verification")
+                        if ok_r:
+                            st.toast("New verification code sent to your inbox!", icon="📬")
                             st.rerun()
                         else:
-                            err_slot.markdown(f"<div class='lm-inline-err'>{msg}</div>", unsafe_allow_html=True)
-        else:
-            with st.form("reset_pwd_form", border=True):
+                            st.warning(f"📬 {msg_r}")
+                with c_back:
+                    if st.button("✏️ Change Email", width="stretch", key="su_back_edit_btn"):
+                        st.session_state.pop("su_email_verified_target", None)
+                        st.rerun()
+
+            _render_email_verify_expander("signup")
+
+        # Tab 3: Forgot Password (GitHub-style 2-Step Flow)
+        with tab_forgot:
+            fp_target = st.session_state.get("fp_target_email")
+
+            if not fp_target:
+                st.markdown("**Reset your password** securely via GitHub-style launch code:")
+                with st.form("fp_request_form", border=True):
+                    reset_ident = st.text_input("Enter your Username or Email", placeholder="e.g. alex@example.com")
+                    req_btn = st.form_submit_button("Send Password Reset Code", icon=":material/send:", type="primary", width="stretch")
+
+                if req_btn:
+                    with st.spinner("Dispatching reset launch code..."):
+                        ok, msg, email_found = request_password_reset(reset_ident)
+                    if ok and email_found:
+                        st.session_state["fp_target_email"] = email_found
+                        st.toast("Password reset launch code dispatched!", icon="🔑")
+                        st.rerun()
+                    else:
+                        st.error(msg)
+            else:
                 st.markdown(
-                    "<h2 style='margin:0 0 6px;font-size:1.25rem;font-weight:600;color:#1A1A1A;'>Set a new password</h2>"
-                    f"<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>Enter the 6-digit code sent to <b>{fp_target}</b>.</p>",
+                    f"""
+                    <div style="background:rgba(22, 27, 34, 0.85);border:1px solid rgba(48, 54, 61, 0.9);border-radius:12px;padding:20px;text-align:center;margin-bottom:14px;">
+                      <div style="font-size:2.2rem;margin-bottom:6px;">🔑</div>
+                      <h3 style="margin:0 0 6px;color:#F0F6FC;font-size:1.35rem;font-weight:600;">Reset your password</h3>
+                      <div style="font-size:0.9rem;color:#8B949E;line-height:1.45;">
+                        We sent a 6-digit reset code to <b style="color:#58A6FF;">{fp_target}</b>.<br>
+                        Enter the code below with your new password.
+                      </div>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
-                fp_code = st.text_input("Reset code", placeholder="123456", max_chars=6)
-                np1, np2 = st.columns(2)
-                new_pwd = np1.text_input("New password", type="password", placeholder="At least 6 characters")
-                confirm_npwd = np2.text_input("Confirm password", type="password", placeholder="Re-enter password")
-                err_slot = st.empty()
 
-                reset_submit = st.form_submit_button("Reset password and Sign In", type="primary", width="stretch")
+                with st.form("reset_pwd_form", border=True):
+                    fp_code = st.text_input("6-Digit Reset Code", placeholder="123456", max_chars=6)
+                    np1, np2 = st.columns(2)
+                    new_pwd = np1.text_input("New Password", type="password", placeholder="At least 6 chars")
+                    confirm_npwd = np2.text_input("Confirm New Password", type="password", placeholder="Re-enter password")
+
+                    reset_submit = st.form_submit_button("Reset Password & Sign In", type="primary", icon=":material/lock_reset:", width="stretch")
 
                 if reset_submit:
-                    if not (fp_code or "").strip():
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter the 6-digit reset code from your email.</div>", unsafe_allow_html=True)
-                    elif not new_pwd or len(new_pwd) < 6:
-                        err_slot.markdown("<div class='lm-inline-err'>New password must be at least 6 characters.</div>", unsafe_allow_html=True)
+                    if not fp_code:
+                        st.error("Please enter the 6-digit reset code from your email.")
                     elif new_pwd != confirm_npwd:
-                        err_slot.markdown("<div class='lm-inline-err'>Passwords do not match.</div>", unsafe_allow_html=True)
+                        st.error("New passwords do not match.")
                     else:
                         ok, msg = reset_password_with_otp(fp_target, fp_code, new_pwd)
                         if ok:
+                            st.toast(msg, icon="✅")
                             target_em = fp_target
                             st.session_state.pop("fp_target_email", None)
                             ok_l, _, u = authenticate_user(target_em, new_pwd)
                             if ok_l and u:
                                 sign_in(u)
                         else:
-                            err_slot.markdown(f"<div class='lm-inline-err'>{msg}</div>", unsafe_allow_html=True)
+                            st.error(msg)
 
-            c_resend, c_back = st.columns(2)
-            with c_resend:
-                if st.button("Resend code", width="stretch", key="fp_resend_btn"):
-                    with st.spinner("Resending password reset code..."):
-                        new_code = create_otp(fp_target, "reset_password", validity_minutes=15)
-                        ok_r, msg_r = send_auth_email(fp_target, "[Lumen] Reset your password", new_code, "Password Reset")
-                    if ok_r:
-                        st.markdown("<div class='lm-inline-ok'>A new reset code has been sent to your email.</div>", unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"<div class='lm-inline-info'>{msg_r}</div>", unsafe_allow_html=True)
-            with c_back:
-                if st.button("Change email", width="stretch", key="fp_back_btn"):
-                    st.session_state.pop("fp_target_email", None)
-                    st.rerun()
-
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-        if st.button("Back to Sign in", type="tertiary", key="link_forgot_to_signin", width="stretch"):
-            _set_auth_view("signin")
-
-    # ------------------------------------------------------------------------- One-Time Code View
-    elif view == "otp":
-        otp_target = st.session_state.get("otp_target_email")
-
-        if not otp_target:
-            with st.form("otp_send_form", border=True):
-                st.markdown(
-                    "<h2 style='margin:0 0 4px;font-size:1.3rem;font-weight:600;color:#1A1A1A;'>Sign in with a one-time code</h2>"
-                    "<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>We will email a 6-digit code to your registered address.</p>",
-                    unsafe_allow_html=True,
-                )
-                otp_email = st.text_input("Email address", placeholder="name@example.com")
-                err_slot = st.empty()
-                send_otp_btn = st.form_submit_button("Send sign-in code", type="primary", width="stretch")
-
-                if send_otp_btn:
-                    clean_oe = (otp_email or "").strip().lower()
-                    if not clean_oe:
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter your email address.</div>", unsafe_allow_html=True)
-                    elif "@" not in clean_oe or "." not in clean_oe.split("@", 1)[-1]:
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter a valid email address.</div>", unsafe_allow_html=True)
-                    else:
-                        with st.spinner("Sending sign-in code..."):
-                            ok, msg = request_email_login_otp(clean_oe)
-                        if ok:
-                            st.session_state["otp_target_email"] = clean_oe
+                c_resend, c_back = st.columns(2)
+                with c_resend:
+                    if st.button("🔄 Resend Code", width="stretch", key="fp_resend_btn"):
+                        with st.spinner("Resending password reset code..."):
+                            new_code = create_otp(fp_target, "reset_password", validity_minutes=15)
+                            ok_r, msg_r = send_auth_email(fp_target, "[Lumen] Please reset your password", new_code, "Password Reset")
+                        if ok_r:
+                            st.toast("New password reset code sent!", icon="🔑")
                             st.rerun()
                         else:
-                            err_slot.markdown(f"<div class='lm-inline-err'>{msg}</div>", unsafe_allow_html=True)
-        else:
-            with st.form("otp_login_form", border=True):
+                            st.warning(f"📬 {msg_r}")
+                with c_back:
+                    if st.button("✏️ Change Email", width="stretch", key="fp_back_btn"):
+                        st.session_state.pop("fp_target_email", None)
+                        st.rerun()
+
+        # Tab 4: Email OTP Sign-in (GitHub-style 2-Step Flow)
+        with tab_otp:
+            otp_target = st.session_state.get("otp_target_email")
+
+            if not otp_target:
+                st.markdown("**Passwordless Sign-In** with a GitHub-style launch code:")
+                with st.form("otp_send_form", border=True):
+                    otp_email = st.text_input("Registered Email Address", placeholder="you@example.com")
+                    send_otp_btn = st.form_submit_button("Send Sign-In Code", icon=":material/mail:", type="primary", width="stretch")
+
+                if send_otp_btn:
+                    with st.spinner("Dispatching sign-in launch code..."):
+                        ok, msg = request_email_login_otp(otp_email)
+                    if ok:
+                        st.session_state["otp_target_email"] = otp_email.strip().lower()
+                        st.toast("Sign-in launch code dispatched!", icon="📬")
+                        st.rerun()
+                    else:
+                        st.error(msg)
+            else:
                 st.markdown(
-                    "<h2 style='margin:0 0 6px;font-size:1.25rem;font-weight:600;color:#1A1A1A;'>Enter your one-time code</h2>"
-                    f"<p style='margin:0 0 18px;font-size:0.86rem;color:#4A5568;'>We sent a 6-digit code to <b>{otp_target}</b>.</p>",
+                    f"""
+                    <div style="background:rgba(22, 27, 34, 0.85);border:1px solid rgba(48, 54, 61, 0.9);border-radius:12px;padding:20px;text-align:center;margin-bottom:14px;">
+                      <div style="font-size:2.2rem;margin-bottom:6px;">📬</div>
+                      <h3 style="margin:0 0 6px;color:#F0F6FC;font-size:1.35rem;font-weight:600;">Sign in with launch code</h3>
+                      <div style="font-size:0.9rem;color:#8B949E;line-height:1.45;">
+                        We sent a 6-digit sign-in code to <b style="color:#58A6FF;">{otp_target}</b>.<br>
+                        Enter the code below to access your account.
+                      </div>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
-                code_entered = st.text_input("One-time code", placeholder="123456", max_chars=6)
-                err_slot = st.empty()
-                login_otp_submit = st.form_submit_button("Sign In", type="primary", width="stretch")
+
+                with st.form("otp_login_form", border=True):
+                    code_entered = st.text_input("6-Digit Sign-In Code", placeholder="123456", max_chars=6)
+                    login_otp_submit = st.form_submit_button("Sign In with Code", type="primary", icon=":material/login:", width="stretch")
 
                 if login_otp_submit:
-                    if not (code_entered or "").strip():
-                        err_slot.markdown("<div class='lm-inline-err'>Please enter the 6-digit code from your email.</div>", unsafe_allow_html=True)
+                    if not code_entered:
+                        st.error("Please enter the 6-digit code from your email.")
                     else:
                         ok, msg, user_obj = login_with_email_otp(otp_target, code_entered)
                         if ok and user_obj:
+                            st.toast(msg, icon="🎉")
                             st.session_state.pop("otp_target_email", None)
                             sign_in(user_obj)
                         else:
-                            err_slot.markdown(f"<div class='lm-inline-err'>{msg}</div>", unsafe_allow_html=True)
+                            st.error(msg)
 
-            c_resend, c_back = st.columns(2)
-            with c_resend:
-                if st.button("Resend code", width="stretch", key="otp_resend_btn"):
-                    with st.spinner("Resending sign-in code..."):
-                        new_code = create_otp(otp_target, "email_login", validity_minutes=15)
-                        ok_r, msg_r = send_auth_email(otp_target, "[Lumen] Your sign-in code", new_code, "One-Time Sign-In")
-                    if ok_r:
-                        st.markdown("<div class='lm-inline-ok'>A new sign-in code has been sent to your email.</div>", unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"<div class='lm-inline-info'>{msg_r}</div>", unsafe_allow_html=True)
-            with c_back:
-                if st.button("Change email", width="stretch", key="otp_back_btn"):
-                    st.session_state.pop("otp_target_email", None)
-                    st.rerun()
-
-        st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
-        if st.button("Back to Sign in", type="tertiary", key="link_otp_to_signin", width="stretch"):
-            _set_auth_view("signin")
-
-    # Unique Lumen theme switcher (text-only, flat, integrated cleanly above footer)
-    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
-    tc1, tc2 = st.columns([1.2, 2], vertical_alignment="center")
-    with tc1:
-        swatches = "".join(
-            f"<span title='{name}' style='display:inline-block;width:10px;height:10px;border-radius:50%;"
-            f"margin-right:5px;background:{THEMES[name]['primary']};"
-            f"box-shadow:{'0 0 0 2px ' + p['text'] if name == active_theme else 'none'};'></span>"
-            for name in available_themes
-        )
-        st.markdown(
-            f"<div style='font-size:0.78rem;color:{p['muted']};font-weight:500;margin-bottom:4px;'>Appearance</div>"
-            f"<div>{swatches}</div>",
-            unsafe_allow_html=True,
-        )
-    with tc2:
-        chosen_theme = st.selectbox(
-            "Theme",
-            available_themes,
-            index=available_themes.index(active_theme),
-            key="auth_theme_select",
-            label_visibility="collapsed",
-        )
-        if chosen_theme != active_theme:
-            st.session_state["auth_theme"] = chosen_theme
-            st.rerun()
-
-    st.markdown(
-        """
-        <div class="lm-mint-footer">
-          <div class="lm-mint-footer-links">
-            <span>Legal</span>
-            <span>Privacy</span>
-            <span>Security</span>
-          </div>
-          <div>&copy; 2026 Lumen Personal Finance. All rights reserved. Private local ledger.</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+                c_resend, c_back = st.columns(2)
+                with c_resend:
+                    if st.button("🔄 Resend Code", width="stretch", key="otp_resend_btn"):
+                        with st.spinner("Resending sign-in code..."):
+                            new_code = create_otp(otp_target, "email_login", validity_minutes=15)
+                            ok_r, msg_r = send_auth_email(otp_target, "[Lumen] Your sign-in launch code", new_code, "Passwordless Sign-in")
+                        if ok_r:
+                            st.toast("New sign-in code sent to your inbox!", icon="📬")
+                            st.rerun()
+                        else:
+                            st.warning(f"📬 {msg_r}")
+                with c_back:
+                    if st.button("✏️ Change Email", width="stretch", key="otp_back_btn"):
+                        st.session_state.pop("otp_target_email", None)
+                        st.rerun()

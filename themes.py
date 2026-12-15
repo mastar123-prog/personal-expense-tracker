@@ -81,18 +81,6 @@ THEMES: dict[str, dict] = {
         "palette": ["#8B5CF6", "#22D3EE", "#F472B6", "#4ADE80", "#FACC15", "#60A5FA",
                     "#FB923C", "#A78BFA", "#2DD4BF", "#F87171", "#C084FC", "#A3E635"],
     },
-    "Mint": {
-        "emoji": "🍃", "base": "light", "tagline": "Crisp emerald personal finance",
-        "bg": "#F4F5F8", "bg2": "#EAEDF2", "sidebar": "#FFFFFF",
-        "blobs": ["#D1FAE5", "#E5E7EB", "#CCFBF1"],
-        "primary": "#00A651", "accent": "#0D9488", "accent2": "#0284C7",
-        "text": "#1A1A1A", "muted": "#4A5568",
-        "surface": "rgba(255, 255, 255, 0.94)", "surface_solid": "#FFFFFF",
-        "border": "#E5E7EB",
-        "income": "#00A651", "expense": "#DC2626", "warn": "#D97706",
-        "palette": ["#00A651", "#0D9488", "#0284C7", "#F59E0B", "#E11D48", "#6366F1",
-                    "#10B981", "#14B8A6", "#3B82F6", "#F97316", "#8B5CF6", "#84CC16"],
-    },
     "Light": {
         "emoji": "☀️", "base": "light", "tagline": "Crisp & clean daylight",
         "bg": "#F5F7FB", "bg2": "#E9EDF5", "sidebar": "#FFFFFF",
@@ -107,7 +95,7 @@ THEMES: dict[str, dict] = {
     },
 }
 
-DEFAULT_THEME = "Sunset"
+DEFAULT_THEME = "Midnight"
 
 
 def get_theme(name: str | None) -> dict:

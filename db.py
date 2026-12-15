@@ -45,8 +45,8 @@ DEFAULT_CATEGORIES = [
 ]
 
 DEFAULT_SETTINGS = {
-    "theme": "Sunset",
-    "last_dark_theme": "Sunset",
+    "theme": "Midnight",
+    "last_dark_theme": "Midnight",
     "last_light_theme": "Light",
     "currency": "$",
     "user_name": "",
