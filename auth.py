@@ -887,11 +887,13 @@ def _build_auth_css(theme_name: str) -> tuple[str, dict[str, str]]:
             "card_bg": "#FFFFFF",
             "card_border": "#E5E7EB",
             "text": "#1A1A1A",
+            "title_color": "#1A1A1A",
             "muted": "#4A5568",
             "sub_muted": "#6B7280",
             "primary": "#00A651",
             "primary_hover": "#008F45",
             "primary_active": "#007A3B",
+            "primary_btn_bg": "#00A651",
             "primary_text": "#FFFFFF",
             "link": "#00823F",
             "input_bg": "#FFFFFF",
@@ -910,28 +912,42 @@ def _build_auth_css(theme_name: str) -> tuple[str, dict[str, str]]:
         t = THEMES[theme_name]
         is_dark = t["base"] == "dark"
         primary = t["primary"]
+        accent = t["accent"]
+        blobs = t.get("blobs", [primary, accent, t.get("accent2", primary)])
+        bg_glow = (
+            f"radial-gradient(circle at 14% 18%, {hex_to_rgba(blobs[0], 0.22)}, transparent 44%), "
+            f"radial-gradient(circle at 88% 22%, {hex_to_rgba(blobs[1], 0.20)}, transparent 46%), "
+            f"radial-gradient(circle at 65% 88%, {hex_to_rgba(blobs[2], 0.16)}, transparent 48%), "
+            f"{t['bg']}"
+        ) if is_dark else (
+            f"radial-gradient(circle at 14% 18%, {hex_to_rgba(blobs[0], 0.22)}, transparent 45%), "
+            f"radial-gradient(circle at 86% 24%, {hex_to_rgba(blobs[1], 0.18)}, transparent 45%), "
+            f"{t['bg']}"
+        )
         p = {
             "name": theme_name,
             "is_dark": is_dark,
-            "page_bg": t["bg"],
-            "card_bg": t["surface_solid"] if is_dark else "#FFFFFF",
-            "card_border": hex_to_rgba(primary, 0.24) if is_dark else "#E5E7EB",
+            "page_bg": bg_glow,
+            "card_bg": t["surface"] if is_dark else "rgba(255, 255, 255, 0.88)",
+            "card_border": t["border"] if is_dark else "#E5E7EB",
             "text": t["text"] if is_dark else "#1A1A1A",
+            "title_color": primary if is_dark else "#1A1A1A",
             "muted": t["muted"] if is_dark else "#4A5568",
             "sub_muted": t["muted"] if is_dark else "#6B7280",
             "primary": primary,
-            "primary_hover": t["accent"],
+            "primary_hover": accent,
             "primary_active": primary,
-            "primary_text": "#0B1120" if is_dark and primary in ("#34D399", "#38BDF8", "#FF8A5B") else "#FFFFFF",
+            "primary_btn_bg": f"linear-gradient(90deg, {primary}, {accent})" if is_dark else primary,
+            "primary_text": "#1A0B16" if is_dark and primary in ("#FF8A5B", "#34D399", "#38BDF8") else "#FFFFFF",
             "link": primary,
-            "input_bg": t["bg2"] if is_dark else "#FFFFFF",
-            "input_border": hex_to_rgba(primary, 0.28) if is_dark else "#D1D5DB",
+            "input_bg": hex_to_rgba(t["bg"], 0.62) if is_dark else "#FFFFFF",
+            "input_border": hex_to_rgba(primary, 0.26) if is_dark else "#D1D5DB",
             "placeholder": t["muted"] if is_dark else "#9CA3AF",
-            "sec_bg": t["bg2"] if is_dark else "#FFFFFF",
-            "sec_hover": t["bg"] if is_dark else "#F9FAFB",
+            "sec_bg": hex_to_rgba(t["bg2"], 0.72) if is_dark else "#FFFFFF",
+            "sec_hover": t["bg2"] if is_dark else "#F9FAFB",
             "sec_border": hex_to_rgba(primary, 0.28) if is_dark else "#D1D5DB",
-            "shadow": "0 4px 18px rgba(0, 0, 0, 0.28)" if is_dark else "0 2px 8px rgba(0, 0, 0, 0.06)",
-            "focus_ring": hex_to_rgba(primary, 0.20),
+            "shadow": "0 12px 36px rgba(0, 0, 0, 0.34)" if is_dark else "0 2px 8px rgba(0, 0, 0, 0.06)",
+            "focus_ring": hex_to_rgba(primary, 0.22),
             "err_bg": "rgba(239,68,68,0.14)" if is_dark else "#FEF2F2",
             "err_fg": "#FCA5A5" if is_dark else "#B91C1C",
             "err_bd": "rgba(239,68,68,0.35)" if is_dark else "#FECACA",
@@ -970,7 +986,6 @@ html, body, .stApp,
 [data-testid="stMain"],
 section.main {{
     background: {p["page_bg"]} !important;
-    background-image: none !important;
     color: {p["text"]} !important;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
 }}
@@ -986,11 +1001,13 @@ section.main {{
     margin: 0 auto !important;
 }}
 
-/* Centered login card */
+/* Centered login card (OG glassmorphic feel on dark themes, crisp white on light themes) */
 [data-testid="stForm"] {{
     background: {p["card_bg"]} !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
     border: 1px solid {p["card_border"]} !important;
-    border-radius: 12px !important;
+    border-radius: 14px !important;
     padding: 32px !important;
     box-shadow: {p["shadow"]} !important;
 }}
@@ -1054,22 +1071,20 @@ section.main {{
     background: transparent !important;
 }}
 
-/* Primary Sign In / submit button: solid theme color */
+/* Primary Sign In / submit button */
 [data-testid="stFormSubmitButton"] button,
 button[kind="primary"],
 button[data-testid="stBaseButton-primary"],
 button[data-testid="stBaseButton-primaryFormSubmit"] {{
-    background: {p["primary"]} !important;
-    background-color: {p["primary"]} !important;
-    background-image: none !important;
+    background: {p["primary_btn_bg"]} !important;
     color: {p["primary_text"]} !important;
     border: none !important;
-    border-radius: 8px !important;
+    border-radius: 9px !important;
     font-weight: 600 !important;
     font-size: 0.95rem !important;
     min-height: 44px !important;
     box-shadow: none !important;
-    transition: background-color 0.15s ease !important;
+    transition: opacity 0.15s ease, transform 0.15s ease !important;
 }}
 
 [data-testid="stFormSubmitButton"] button p,
@@ -1418,12 +1433,12 @@ def render_auth_page() -> None:
     star_main = p["primary"]
     star_inner = t_obj.get("accent2", p["primary"])
 
-    # Clean, flat typographic wordmark for Lumen with cycling constellation icon (Taurus, Big Dipper, Orion, Hydra)
+    # OG-inspired vertical stacked header: cycling constellation emblem above bold Lumen wordmark
     st.markdown(
         f"""
-        <div style="text-align:center;margin:0 0 22px;">
-          <div style="display:inline-flex;align-items:center;gap:10px;justify-content:center;">
-            <svg width="42" height="42" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Taurus, Big Dipper, Orion, and Hydra constellations">
+        <div style="text-align:center;margin:0 0 24px;">
+          <div style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px;">
+            <svg width="56" height="56" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Taurus, Big Dipper, Orion, and Hydra constellations">
               <!-- 1: Taurus (The Bull) -->
               <g class="lm-const-g lm-const-1">
                 <title>Taurus</title>
@@ -1498,18 +1513,9 @@ def render_auth_page() -> None:
                 <circle cx="41" cy="10" r="1.4" fill="{star_main}"/>
               </g>
             </svg>
-            <span style="font-size:2rem;font-weight:700;letter-spacing:-0.03em;color:{p['text']};line-height:1;">Lumen</span>
           </div>
-          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:0.78rem;font-weight:500;color:{p['muted']};letter-spacing:0.01em;">
-            <span>Spending</span>
-            <span style="color:{p['primary']};">&bull;</span>
-            <span>Budgets</span>
-            <span style="color:{p['primary']};">&bull;</span>
-            <span>Goals</span>
-            <span style="color:{p['primary']};">&bull;</span>
-            <span>Insights</span>
-          </div>
-          <p style="margin:10px auto 0;font-size:0.9rem;color:{p['muted']};line-height:1.45;max-width:350px;">
+          <h1 style="margin:0 0 6px;font-size:2.35rem;font-weight:700;letter-spacing:-0.03em;color:{p['title_color']};line-height:1.05;">Lumen</h1>
+          <p style="margin:0 auto;font-size:0.94rem;color:{p['muted']};line-height:1.45;max-width:360px;">
             Track your spending and manage your monthly budget in one place.
           </p>
         </div>
