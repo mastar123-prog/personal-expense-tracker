@@ -857,7 +857,13 @@ def get_current_user() -> dict[str, Any] | None:
 
 
 def sign_in(user: dict[str, Any]) -> None:
-    """Store user in session state and reload."""
+    """Store user in session state, apply any login-page theme choice, and reload."""
+    chosen = st.session_state.get("auth_theme")
+    if chosen and user and "id" in user:
+        try:
+            db.set_setting("theme", chosen, user_id=int(user["id"]))
+        except Exception:
+            pass
     st.session_state["user"] = user
     st.rerun()
 
@@ -869,7 +875,75 @@ def sign_out() -> None:
     st.rerun()
 
 
-_MINT_AUTH_CSS = """
+def _build_auth_css(theme_name: str) -> tuple[str, dict[str, str]]:
+    """Build Mint-structured login CSS adapted to any Lumen theme (default: Mint)."""
+    from themes import THEMES, hex_to_rgba
+
+    if theme_name == "Mint" or theme_name not in THEMES:
+        p = {
+            "name": "Mint",
+            "is_dark": False,
+            "page_bg": "#F4F5F8",
+            "card_bg": "#FFFFFF",
+            "card_border": "#E5E7EB",
+            "text": "#1A1A1A",
+            "muted": "#4A5568",
+            "sub_muted": "#6B7280",
+            "primary": "#00A651",
+            "primary_hover": "#008F45",
+            "primary_active": "#007A3B",
+            "primary_text": "#FFFFFF",
+            "link": "#00823F",
+            "input_bg": "#FFFFFF",
+            "input_border": "#D1D5DB",
+            "placeholder": "#9CA3AF",
+            "sec_bg": "#FFFFFF",
+            "sec_hover": "#F9FAFB",
+            "sec_border": "#D1D5DB",
+            "shadow": "0 2px 8px rgba(0, 0, 0, 0.06)",
+            "focus_ring": "rgba(0, 166, 81, 0.14)",
+            "err_bg": "#FEF2F2", "err_fg": "#B91C1C", "err_bd": "#FECACA",
+            "info_bg": "#EFF6FF", "info_fg": "#1E40AF", "info_bd": "#BFDBFE",
+            "ok_bg": "#ECFDF5", "ok_fg": "#065F46", "ok_bd": "#A7F3D0",
+        }
+    else:
+        t = THEMES[theme_name]
+        is_dark = t["base"] == "dark"
+        primary = t["primary"]
+        p = {
+            "name": theme_name,
+            "is_dark": is_dark,
+            "page_bg": t["bg"],
+            "card_bg": t["surface_solid"] if is_dark else "#FFFFFF",
+            "card_border": hex_to_rgba(primary, 0.24) if is_dark else "#E5E7EB",
+            "text": t["text"] if is_dark else "#1A1A1A",
+            "muted": t["muted"] if is_dark else "#4A5568",
+            "sub_muted": t["muted"] if is_dark else "#6B7280",
+            "primary": primary,
+            "primary_hover": t["accent"],
+            "primary_active": primary,
+            "primary_text": "#0B1120" if is_dark and primary in ("#34D399", "#38BDF8", "#FF8A5B") else "#FFFFFF",
+            "link": primary,
+            "input_bg": t["bg2"] if is_dark else "#FFFFFF",
+            "input_border": hex_to_rgba(primary, 0.28) if is_dark else "#D1D5DB",
+            "placeholder": t["muted"] if is_dark else "#9CA3AF",
+            "sec_bg": t["bg2"] if is_dark else "#FFFFFF",
+            "sec_hover": t["bg"] if is_dark else "#F9FAFB",
+            "sec_border": hex_to_rgba(primary, 0.28) if is_dark else "#D1D5DB",
+            "shadow": "0 4px 18px rgba(0, 0, 0, 0.28)" if is_dark else "0 2px 8px rgba(0, 0, 0, 0.06)",
+            "focus_ring": hex_to_rgba(primary, 0.20),
+            "err_bg": "rgba(239,68,68,0.14)" if is_dark else "#FEF2F2",
+            "err_fg": "#FCA5A5" if is_dark else "#B91C1C",
+            "err_bd": "rgba(239,68,68,0.35)" if is_dark else "#FECACA",
+            "info_bg": hex_to_rgba(primary, 0.12) if is_dark else "#EFF6FF",
+            "info_fg": t["text"] if is_dark else "#1E40AF",
+            "info_bd": hex_to_rgba(primary, 0.30) if is_dark else "#BFDBFE",
+            "ok_bg": "rgba(16,185,129,0.14)" if is_dark else "#ECFDF5",
+            "ok_fg": "#6EE7B7" if is_dark else "#065F46",
+            "ok_bd": "rgba(16,185,129,0.35)" if is_dark else "#A7F3D0",
+        }
+
+    css = f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
@@ -885,102 +959,110 @@ header[data-testid="stHeader"],
 [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"],
 #MainMenu,
-footer {
+footer {{
     display: none !important;
     visibility: hidden !important;
-}
+}}
 
-/* Force bright Mint-style light theme */
+/* Page canvas */
 html, body, .stApp,
 [data-testid="stAppViewContainer"],
 [data-testid="stMain"],
-section.main {
-    background: #F4F5F8 !important;
+section.main {{
+    background: {p["page_bg"]} !important;
     background-image: none !important;
-    color: #1A1A1A !important;
+    color: {p["text"]} !important;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-}
+}}
 
 /* Centered column proportions */
 [data-testid="stMainBlockContainer"],
-.block-container {
+.block-container {{
     max-width: 448px !important;
-    padding-top: 3rem !important;
+    padding-top: 2.8rem !important;
     padding-bottom: 3rem !important;
     padding-left: 1rem !important;
     padding-right: 1rem !important;
     margin: 0 auto !important;
-}
+}}
 
-/* White login card */
-[data-testid="stForm"] {
-    background: #FFFFFF !important;
-    border: 1px solid #E5E7EB !important;
+/* Centered login card */
+[data-testid="stForm"] {{
+    background: {p["card_bg"]} !important;
+    border: 1px solid {p["card_border"]} !important;
     border-radius: 12px !important;
     padding: 32px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06) !important;
-}
+    box-shadow: {p["shadow"]} !important;
+}}
 
-/* Headings & text inside auth page (never pure #000000) */
+/* Headings & labels (never pure #000000) */
 .stApp h1, .stApp h2, .stApp h3, .stApp label,
-[data-testid="stWidgetLabel"] p {
-    color: #1A1A1A !important;
-}
+[data-testid="stWidgetLabel"] p {{
+    color: {p["text"]} !important;
+}}
 
-[data-testid="stWidgetLabel"] {
+[data-testid="stWidgetLabel"] {{
     margin-bottom: 4px !important;
-}
+}}
 
-[data-testid="stWidgetLabel"] p {
+[data-testid="stWidgetLabel"] p {{
     font-size: 0.875rem !important;
     font-weight: 500 !important;
     letter-spacing: -0.005em !important;
-}
+}}
 
-.stApp p, .stApp span, .stApp div {
+.stApp p, .stApp span, .stApp div {{
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-}
+}}
 
-/* Clean light text inputs */
+/* Clean text inputs & selectboxes */
 [data-testid="stTextInput"] input,
-[data-testid="stTextInput"] > div > div {
-    background-color: #FFFFFF !important;
-    color: #1A1A1A !important;
+[data-testid="stTextInput"] > div > div {{
+    background-color: {p["input_bg"]} !important;
+    color: {p["text"]} !important;
     border-radius: 8px !important;
-}
+}}
 
-[data-testid="stTextInput"] [data-baseweb="input"] {
-    background-color: #FFFFFF !important;
-    border: 1px solid #D1D5DB !important;
+[data-testid="stTextInput"] [data-baseweb="input"],
+[data-testid="stSelectbox"] [data-baseweb="select"] > div {{
+    background-color: {p["input_bg"]} !important;
+    border: 1px solid {p["input_border"]} !important;
     border-radius: 8px !important;
     min-height: 44px !important;
     box-shadow: none !important;
+    color: {p["text"]} !important;
     transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
-}
+}}
 
-[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {
-    border-color: #00A651 !important;
-    box-shadow: 0 0 0 3px rgba(0, 166, 81, 0.14) !important;
-}
+[data-testid="stSelectbox"] [data-baseweb="select"] span,
+[data-testid="stSelectbox"] [data-baseweb="select"] svg {{
+    color: {p["text"]} !important;
+    fill: {p["muted"]} !important;
+}}
 
-[data-testid="stTextInput"] input::placeholder {
-    color: #9CA3AF !important;
-}
+[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {{
+    border-color: {p["primary"]} !important;
+    box-shadow: 0 0 0 3px {p["focus_ring"]} !important;
+}}
 
-[data-testid="stTextInput"] button {
-    color: #4A5568 !important;
+[data-testid="stTextInput"] input::placeholder {{
+    color: {p["placeholder"]} !important;
+}}
+
+[data-testid="stTextInput"] button {{
+    color: {p["muted"]} !important;
     background: transparent !important;
-}
+}}
 
-/* Primary Sign In / submit button: solid Mint emerald green */
+/* Primary Sign In / submit button: solid theme color */
 [data-testid="stFormSubmitButton"] button,
 button[kind="primary"],
 button[data-testid="stBaseButton-primary"],
-button[data-testid="stBaseButton-primaryFormSubmit"] {
-    background: #00A651 !important;
-    background-color: #00A651 !important;
+button[data-testid="stBaseButton-primaryFormSubmit"] {{
+    background: {p["primary"]} !important;
+    background-color: {p["primary"]} !important;
     background-image: none !important;
-    color: #FFFFFF !important;
+    color: {p["primary_text"]} !important;
     border: none !important;
     border-radius: 8px !important;
     font-weight: 600 !important;
@@ -988,212 +1070,213 @@ button[data-testid="stBaseButton-primaryFormSubmit"] {
     min-height: 44px !important;
     box-shadow: none !important;
     transition: background-color 0.15s ease !important;
-}
+}}
 
 [data-testid="stFormSubmitButton"] button p,
 button[kind="primary"] p,
 button[data-testid="stBaseButton-primary"] p,
-button[data-testid="stBaseButton-primaryFormSubmit"] p {
-    color: #FFFFFF !important;
+button[data-testid="stBaseButton-primaryFormSubmit"] p {{
+    color: {p["primary_text"]} !important;
     font-weight: 600 !important;
-}
+}}
 
 [data-testid="stFormSubmitButton"] button:hover,
 button[kind="primary"]:hover,
 button[data-testid="stBaseButton-primary"]:hover,
-button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
-    background: #008F45 !important;
-    background-color: #008F45 !important;
-    color: #FFFFFF !important;
-}
+button[data-testid="stBaseButton-primaryFormSubmit"]:hover {{
+    background: {p["primary_hover"]} !important;
+    background-color: {p["primary_hover"]} !important;
+    color: {p["primary_text"]} !important;
+}}
 
 [data-testid="stFormSubmitButton"] button:active,
-button[kind="primary"]:active {
-    background: #007A3B !important;
-    background-color: #007A3B !important;
-}
+button[kind="primary"]:active {{
+    background: {p["primary_active"]} !important;
+    background-color: {p["primary_active"]} !important;
+}}
 
-/* Secondary buttons: crisp white with subtle gray border */
+/* Secondary buttons */
 button[kind="secondary"],
-button[data-testid="stBaseButton-secondary"] {
-    background: #FFFFFF !important;
+button[data-testid="stBaseButton-secondary"] {{
+    background: {p["sec_bg"]} !important;
     background-image: none !important;
-    color: #1A1A1A !important;
-    border: 1px solid #D1D5DB !important;
+    color: {p["text"]} !important;
+    border: 1px solid {p["sec_border"]} !important;
     border-radius: 8px !important;
     font-weight: 500 !important;
     font-size: 0.9rem !important;
     min-height: 42px !important;
     box-shadow: none !important;
-}
+}}
 
 button[kind="secondary"] p,
-button[data-testid="stBaseButton-secondary"] p {
-    color: #1A1A1A !important;
-}
+button[data-testid="stBaseButton-secondary"] p {{
+    color: {p["text"]} !important;
+}}
 
 button[kind="secondary"]:hover,
-button[data-testid="stBaseButton-secondary"]:hover {
-    background: #F9FAFB !important;
-    border-color: #9CA3AF !important;
-}
+button[data-testid="stBaseButton-secondary"]:hover {{
+    background: {p["sec_hover"]} !important;
+    border-color: {p["primary"]} !important;
+}}
 
 /* Plain text link buttons (tertiary) */
 button[kind="tertiary"],
-button[data-testid="stBaseButton-tertiary"] {
+button[data-testid="stBaseButton-tertiary"] {{
     background: transparent !important;
     background-image: none !important;
     border: none !important;
     box-shadow: none !important;
     padding: 4px 6px !important;
     min-height: 0 !important;
-    color: #00823F !important;
-}
+    color: {p["link"]} !important;
+}}
 
 button[kind="tertiary"] p,
-button[data-testid="stBaseButton-tertiary"] p {
-    color: #00823F !important;
+button[data-testid="stBaseButton-tertiary"] p {{
+    color: {p["link"]} !important;
     font-size: 0.875rem !important;
     font-weight: 500 !important;
-}
+}}
 
 button[kind="tertiary"]:hover p,
-button[data-testid="stBaseButton-tertiary"]:hover p {
-    color: #00A651 !important;
+button[data-testid="stBaseButton-tertiary"]:hover p {{
+    color: {p["primary"]} !important;
     text-decoration: underline !important;
-}
+}}
 
-/* Expander styling in light mode */
-[data-testid="stExpander"] {
-    background: #FFFFFF !important;
-    border: 1px solid #E5E7EB !important;
+/* Expander styling */
+[data-testid="stExpander"] {{
+    background: {p["card_bg"]} !important;
+    border: 1px solid {p["card_border"]} !important;
     border-radius: 10px !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-}
+}}
 
 [data-testid="stExpander"] summary,
 [data-testid="stExpander"] summary p,
-[data-testid="stExpander"] summary span {
-    color: #1A1A1A !important;
+[data-testid="stExpander"] summary span {{
+    color: {p["text"]} !important;
     font-weight: 500 !important;
     font-size: 0.88rem !important;
-}
+}}
 
-[data-testid="stExpander"] summary svg {
-    fill: #4A5568 !important;
-    color: #4A5568 !important;
-}
+[data-testid="stExpander"] summary svg {{
+    fill: {p["muted"]} !important;
+    color: {p["muted"]} !important;
+}}
 
-/* Light-mode alerts & inline validation */
-[data-testid="stAlert"] {
+/* Alerts & inline validation */
+[data-testid="stAlert"] {{
     border-radius: 8px !important;
     font-size: 0.875rem !important;
-}
+}}
 
-.lm-inline-err {
-    color: #B91C1C;
-    background: #FEF2F2;
-    border: 1px solid #FECACA;
+.lm-inline-err {{
+    color: {p["err_fg"]};
+    background: {p["err_bg"]};
+    border: 1px solid {p["err_bd"]};
     border-radius: 8px;
     padding: 10px 12px;
     font-size: 0.86rem;
     line-height: 1.4;
     margin-bottom: 12px;
-}
+}}
 
-.lm-inline-info {
-    color: #1E40AF;
-    background: #EFF6FF;
-    border: 1px solid #BFDBFE;
+.lm-inline-info {{
+    color: {p["info_fg"]};
+    background: {p["info_bg"]};
+    border: 1px solid {p["info_bd"]};
     border-radius: 8px;
     padding: 10px 12px;
     font-size: 0.86rem;
     line-height: 1.45;
     margin-bottom: 12px;
-}
+}}
 
-.lm-inline-ok {
-    color: #065F46;
-    background: #ECFDF5;
-    border: 1px solid #A7F3D0;
+.lm-inline-ok {{
+    color: {p["ok_fg"]};
+    background: {p["ok_bg"]};
+    border: 1px solid {p["ok_bd"]};
     border-radius: 8px;
     padding: 10px 12px;
     font-size: 0.86rem;
     line-height: 1.45;
     margin-bottom: 12px;
-}
+}}
 
-.lm-auth-card-info {
-    background: #FFFFFF;
-    border: 1px solid #E5E7EB;
+.lm-auth-card-info {{
+    background: {p["card_bg"]};
+    border: 1px solid {p["card_border"]};
     border-radius: 12px;
     padding: 20px 24px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    box-shadow: {p["shadow"]};
     margin-bottom: 14px;
-}
+}}
 
-.lm-auth-divider {
+.lm-auth-divider {{
     display: flex;
     align-items: center;
     gap: 12px;
     margin: 18px 0 14px;
-    color: #4A5568;
+    color: {p["muted"]};
     font-size: 0.82rem;
-}
+}}
 
 .lm-auth-divider::before,
-.lm-auth-divider::after {
+.lm-auth-divider::after {{
     content: "";
     flex: 1;
     height: 1px;
-    background: #E5E7EB;
-}
+    background: {p["card_border"]};
+}}
 
 /* Mint-style checkbox */
-[data-testid="stCheckbox"] label p {
-    color: #4A5568 !important;
+[data-testid="stCheckbox"] label p {{
+    color: {p["muted"]} !important;
     font-size: 0.86rem !important;
     font-weight: 400 !important;
-}
+}}
 
-[data-testid="stCheckbox"] input:checked + div {
-    background-color: #00A651 !important;
-    border-color: #00A651 !important;
-}
+[data-testid="stCheckbox"] input:checked + div {{
+    background-color: {p["primary"]} !important;
+    border-color: {p["primary"]} !important;
+}}
 
-.lm-mint-legal {
+.lm-mint-legal {{
     margin: 14px 0 0;
     text-align: center;
     font-size: 0.75rem;
-    color: #6B7280;
+    color: {p["sub_muted"]};
     line-height: 1.5;
-}
+}}
 
-.lm-mint-legal span {
-    color: #00823F;
+.lm-mint-legal span {{
+    color: {p["link"]};
     font-weight: 500;
-}
+}}
 
-.lm-mint-footer {
+.lm-mint-footer {{
     text-align: center;
-    margin-top: 28px;
+    margin-top: 22px;
     padding-top: 16px;
-    border-top: 1px solid #E5E7EB;
+    border-top: 1px solid {p["card_border"]};
     font-size: 0.76rem;
-    color: #6B7280;
+    color: {p["sub_muted"]};
     line-height: 1.65;
-}
+}}
 
-.lm-mint-footer-links {
+.lm-mint-footer-links {{
     display: flex;
     justify-content: center;
     gap: 18px;
     margin-bottom: 6px;
-    color: #4A5568;
+    color: {p["muted"]};
     font-weight: 500;
-}
+}}
 </style>
 """
+    return css, p
 
 
 def _set_auth_view(view_name: str) -> None:
@@ -1304,30 +1387,39 @@ def _render_email_verify_expander(key_prefix: str) -> None:
 
 # ----------------------------------------------------------------------------- Auth Portal UI
 def render_auth_page() -> None:
-    """Render the clean, bright Mint-inspired Sign In, Create Account, Forgot Password, and OTP portal."""
-    st.markdown(_MINT_AUTH_CSS, unsafe_allow_html=True)
+    """Render the clean, themeable Mint-inspired Sign In, Create Account, Forgot Password, and OTP portal."""
+    from themes import THEMES
 
-    # Clean, flat Mint-style typographic wordmark for Lumen with a single subtle emerald green leaf accent
+    theme_order = ["Mint", "Light", "Dream", "Aurora", "Ocean", "Sunset", "Midnight", "Dark"]
+    available_themes = [t for t in theme_order if t in THEMES]
+    active_theme = st.session_state.get("auth_theme", "Mint")
+    if active_theme not in available_themes:
+        active_theme = "Mint"
+
+    css, p = _build_auth_css(active_theme)
+    st.markdown(css, unsafe_allow_html=True)
+
+    # Clean, flat Mint-style typographic wordmark for Lumen using the active theme accent
     st.markdown(
-        """
+        f"""
         <div style="text-align:center;margin:0 0 22px;">
           <div style="display:inline-flex;align-items:center;gap:8px;justify-content:center;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M4 19C4 10.5 9.5 4 20 4C20 14.5 13.5 20 5 20C4.4 20 4 19.6 4 19Z" fill="#00A651"/>
-              <path d="M5 19L15 9" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M4 19C4 10.5 9.5 4 20 4C20 14.5 13.5 20 5 20C4.4 20 4 19.6 4 19Z" fill="{p['primary']}"/>
+              <path d="M5 19L15 9" stroke="{p['primary_text']}" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
-            <span style="font-size:2rem;font-weight:700;letter-spacing:-0.035em;color:#1A1A1A;line-height:1;">lumen</span>
+            <span style="font-size:2rem;font-weight:700;letter-spacing:-0.035em;color:{p['text']};line-height:1;">lumen</span>
           </div>
-          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:0.78rem;font-weight:500;color:#4A5568;letter-spacing:0.01em;">
+          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:0.78rem;font-weight:500;color:{p['muted']};letter-spacing:0.01em;">
             <span>Spending</span>
-            <span style="color:#00A651;">&bull;</span>
+            <span style="color:{p['primary']};">&bull;</span>
             <span>Budgets</span>
-            <span style="color:#00A651;">&bull;</span>
+            <span style="color:{p['primary']};">&bull;</span>
             <span>Goals</span>
-            <span style="color:#00A651;">&bull;</span>
+            <span style="color:{p['primary']};">&bull;</span>
             <span>Insights</span>
           </div>
-          <p style="margin:10px auto 0;font-size:0.9rem;color:#4A5568;line-height:1.45;max-width:350px;">
+          <p style="margin:10px auto 0;font-size:0.9rem;color:{p['muted']};line-height:1.45;max-width:350px;">
             Track your spending and manage your monthly budget in one place.
           </p>
         </div>
@@ -1341,8 +1433,8 @@ def render_auth_page() -> None:
     if view == "signin":
         with st.form("login_form", border=True):
             st.markdown(
-                "<h2 style='margin:0 0 4px;text-align:center;font-size:1.38rem;font-weight:600;color:#1A1A1A;letter-spacing:-0.015em;'>Sign in to Lumen</h2>"
-                "<p style='margin:0 0 22px;text-align:center;font-size:0.86rem;color:#4A5568;'>One account for everything in your personal ledger.</p>",
+                f"<h2 style='margin:0 0 4px;text-align:center;font-size:1.38rem;font-weight:600;color:{p['text']};letter-spacing:-0.015em;'>Sign in to Lumen</h2>"
+                f"<p style='margin:0 0 22px;text-align:center;font-size:0.86rem;color:{p['muted']};'>One account for everything in your personal ledger.</p>",
                 unsafe_allow_html=True,
             )
             ident = st.text_input("Email address", placeholder="name@example.com")
@@ -1815,6 +1907,33 @@ def render_auth_page() -> None:
         st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
         if st.button("Back to Sign in", type="tertiary", key="link_otp_to_signin", width="stretch"):
             _set_auth_view("signin")
+
+    # Unique Lumen theme switcher (text-only, flat, integrated cleanly above footer)
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    tc1, tc2 = st.columns([1.2, 2], vertical_alignment="center")
+    with tc1:
+        swatches = "".join(
+            f"<span title='{name}' style='display:inline-block;width:10px;height:10px;border-radius:50%;"
+            f"margin-right:5px;background:{THEMES[name]['primary']};"
+            f"box-shadow:{'0 0 0 2px ' + p['text'] if name == active_theme else 'none'};'></span>"
+            for name in available_themes
+        )
+        st.markdown(
+            f"<div style='font-size:0.78rem;color:{p['muted']};font-weight:500;margin-bottom:4px;'>Appearance</div>"
+            f"<div>{swatches}</div>",
+            unsafe_allow_html=True,
+        )
+    with tc2:
+        chosen_theme = st.selectbox(
+            "Theme",
+            available_themes,
+            index=available_themes.index(active_theme),
+            key="auth_theme_select",
+            label_visibility="collapsed",
+        )
+        if chosen_theme != active_theme:
+            st.session_state["auth_theme"] = chosen_theme
+            st.rerun()
 
     st.markdown(
         """
